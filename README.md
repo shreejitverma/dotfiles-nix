@@ -512,7 +512,7 @@ On a machine without that manifest the sync logs that there is nothing to sync a
 
 ```bash
 rebuild
-syncforks-dry   # verify: every manifest repo reports how far behind/ahead of upstream it is
+syncforks-dry   # verify: every manifest repo reports how far behind/ahead of its source (upstream, or origin for own repos) it is
 ```
 
 **Step 8: one-time per-tool setup.**
@@ -639,14 +639,14 @@ A skill owned by this repo needs none of the list edits above: add `files/skills
   Keychain access has not been granted; run `quota-axi --allow-keychain-prompt auth` and click "Always Allow".
 - **sync-forks skipped a repo.**
   By design it skips uncommitted changes, an in-progress rebase or merge, a branch other than the manifest's default branch, an uncloned manifest entry, and unpushed local commits; the log line names the reason.
-  A `sync: false` entry is fetched and measured only.
+  A `sync: false` fork is fetched and measured only; a `sync: false` own repo (`is_fork: false`) is passed over.
   When it is behind upstream the log names the counts and, if no failure or diverged fork outranks it, one notification asks for a manual merge.
-  A `sync: false` entry that cannot be measured (no `upstream` remote, a failed fetch, or a missing local or upstream branch) fails like any other repo.
+  A `sync: false` fork that cannot be measured (no `upstream` remote, a failed fetch, or a missing local or upstream branch) fails like any other repo.
   The branch and the fork remote are left untouched.
   Fix the cause and rerun `syncforks`.
 - **sync-forks reported a diverged fork.**
-  It never merges: a fork that is both ahead of and behind upstream is left untouched, locally and on GitHub.
-  Reconcile by hand in that clone (for example `git merge upstream/main`, keeping your changes), push, and the next run takes over again.
+  It never merges: a fork that is both ahead of and behind upstream (or an own repo both ahead of and behind origin) is left untouched, locally and on GitHub.
+  Reconcile by hand in that clone (for example `git merge upstream/main`, or `origin/main` for an own repo, keeping your changes), push, and the next run takes over again.
 - **Where are the sync logs?**
   `~/github/.fleet/logs/sync-YYYYMMDD.log` on every platform, one file per day with 30 days kept.
   On macOS launchd's own streams land next to them as `launchd.out.log` and `launchd.err.log`; on Linux the run's output is also in `journalctl --user -u sync-forks`.
