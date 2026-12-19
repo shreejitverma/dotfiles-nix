@@ -327,6 +327,7 @@ The eleven other than `ship`, `runner-up`, `diskguard`, `ismet`, and `or-tools` 
 It never merges: a fork with local commits is reported as diverged (or ahead) and left untouched, locally and on GitHub.
 When a fast-forward actually updated a repo, it pushes the fork and re-runs that repo's install command from the manifest.
 An `is_fork: false` entry is one of the owner's own repos: it has no parent, so it is pulled from its own `origin` with the same skips and fast-forward-only rule, reinstalled when it moved, and never pushed or sent to `gh repo sync`; a `sync: false` own repo is passed over.
+A fork's fast-forward is pushed to the remote its `push_remote:` key names, `origin` by default; a clone whose `origin` is the parent on purpose (quota-axi, so no-mistakes opens its pull requests against the parent) names a `fork` remote instead, and a missing push remote fails the repo before anything moves.
 A launchd agent defined in `nix/home/darwin.nix` runs it daily at 10:00 on macOS, with `RunAtLoad` catching runs missed while the machine was off; `nix/home/linux.nix` schedules the same run as a systemd user timer, and `nix/home/wsl.nix` ships that timer disabled.
 Logs land in `~/github/.fleet/logs/` with 30-day rotation, and a desktop notification fires only when something needs a human: a failure, a diverged fork, or a `sync: false` fork behind upstream.
 `syncforks` and `syncforks-dry` run it by hand.

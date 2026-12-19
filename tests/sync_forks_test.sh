@@ -568,6 +568,49 @@ assert_grep "$LOG_O" 'failed:\[ \]' "O: no failures"
 assert_no_file "$HOME_O/notifications.log" "O: no notification"
 
 # =============================================================================
+# Scenario group P: push_remote. A clone whose origin is the parent on purpose
+# (no-mistakes opens pull requests against origin) publishes its fast-forward
+# to the remote push_remote names. The parent rejects every push, as a parent
+# the owner cannot write to does, so a push to origin would fail the repo.
+# xray-contrib     origin = parent (rejects pushes), fork remote, 2 behind
+#                  push_remote: fork       -> ff, pushed to the fork, synced
+# yankee-noremote  push_remote: fork, no such remote, 1 behind
+#                                          -> failed before anything moves
+# Expected notification: one "failures", naming yankee only.
+# =============================================================================
+echo "== scenario P: push_remote =="
+HOME_P="$(new_home p)"
+make_fork xray-contrib 2 0 "$HOME_P"
+make_fork yankee-noremote 1 0 "$HOME_P"
+git -C "$HOME_P/github/xray-contrib" remote rename origin fork
+git -C "$HOME_P/github/xray-contrib" remote add origin "$REMOTES/xray-contrib-up.git"
+printf '#!/bin/sh\necho "parent: push refused" >&2\nexit 1\n' >"$REMOTES/xray-contrib-up.git/hooks/pre-receive"
+chmod +x "$REMOTES/xray-contrib-up.git/hooks/pre-receive"
+cat >"$HOME_P/github/.fleet/manifest.yaml" <<EOF
+- name: xray-contrib
+  push_remote: fork
+  sync: true
+- name: yankee-noremote
+  push_remote: fork
+  sync: true
+EOF
+XRAY_UP_BEFORE="$(sha "$REMOTES/xray-contrib-up.git")"
+YANKEE_BEFORE="$(sha "$HOME_P/github/yankee-noremote")"
+run_sync "$HOME_P" >"$SANDBOX/run-p.out" 2>&1
+assert_eq "$?" 0 "P: sync-forks exits 0"
+LOG_P="$HOME_P/github/.fleet/logs/sync-$TODAY.log"
+assert_grep "$LOG_P" '\[xray-contrib\] fast-forwarded 2 commit' "P: contrib clone fast-forwarded"
+assert_eq "$(sha "$REMOTES/xray-contrib-or.git")" "$(sha "$REMOTES/xray-contrib-up.git")" "P: fast-forward published to the fork remote"
+assert_eq "$(sha "$REMOTES/xray-contrib-up.git")" "$XRAY_UP_BEFORE" "P: the parent behind origin is never pushed to"
+assert_not_grep "$LOG_P" '\[xray-contrib\] push to' "P: no failed push for the contrib clone"
+assert_grep "$LOG_P" "\[yankee-noremote\] no 'fork' remote to push the fork to" "P: a missing push remote is named"
+assert_eq "$(sha "$HOME_P/github/yankee-noremote")" "$YANKEE_BEFORE" "P: a missing push remote fails the repo before it moves"
+assert_grep "$LOG_P" 'synced:\[ xray-contrib \]' "P: contrib clone counted as synced"
+assert_grep "$LOG_P" 'failed:\[ yankee-noremote \]' "P: missing push remote counted as failed"
+assert_eq "$(wc -l <"$HOME_P/notifications.log" | tr -d ' ')" 1 "P: exactly one notification"
+assert_not_grep "$HOME_P/notifications.log" 'xray-contrib' "P: contrib clone not reported as failed"
+
+# =============================================================================
 # Scenario group F: ic-workflow.zsh sources the generated fleet aliases.
 # =============================================================================
 echo "== scenario F: fleet aliases hook =="

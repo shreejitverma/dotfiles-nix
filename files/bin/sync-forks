@@ -32,6 +32,11 @@
 # apply against origin/<branch>, but there is no gh repo sync and no push (the
 # commits came from origin). A sync:false own repo is not a fork to measure and
 # is passed over. An entry with no is_fork key is a fork.
+#
+# A fork pushes to the remote its push_remote: key names, origin by default.
+# A clone whose origin is the parent on purpose (so a tool such as no-mistakes
+# opens pull requests against the parent) names a remote that points at the
+# fork instead; a missing push remote fails the repo before anything moves.
 set -uo pipefail
 
 # Platform differences (PATH, notifications) live in one place, shared with
@@ -68,7 +73,7 @@ if [ ! -f "$MANIFEST" ]; then
   exit 0
 fi
 
-# Parse the manifest into "name|default_branch|is_fork|install" lines for the entries
+# Parse the manifest into "name|default_branch|is_fork|push_remote|install" lines for the entries
 # whose sync: value is the argument ("true" or "false"; an entry with no sync:
 # key matches neither). The manifest format is controlled by us (flat
 # two-space keys under "- name:" items), so a line-oriented awk pass is
@@ -76,12 +81,13 @@ fi
 manifest_entries() { # sync value
   awk -v want="$1" '
     function flush() {
-      if (name != "" && sync == want) printf "%s|%s|%s|%s\n", name, branch, fork, install
-      name = ""; branch = "main"; sync = ""; fork = "true"; install = "none"
+      if (name != "" && sync == want) printf "%s|%s|%s|%s|%s\n", name, branch, fork, push, install
+      name = ""; branch = "main"; sync = ""; fork = "true"; push = "origin"; install = "none"
     }
     /^- name:/        { flush(); name = $3 }
     /^  default_branch:/ { branch = $2 }
     /^  is_fork:/     { fork = $2 }
+    /^  push_remote:/ { push = $2 }
     /^  sync:/        { sync = $2 }
     /^  install:/     {
       install = $0
@@ -170,7 +176,7 @@ if [ "$entry_count" -eq 0 ] && [ "$manual_count" -eq 0 ]; then
 fi
 
 if [ "$entry_count" -gt 0 ]; then
-while IFS='|' read -r r branch fork install; do
+while IFS='|' read -r r branch fork push install; do
   d="$GH_ROOT/$r"
   [ -d "$d/.git" ] || { log "[$r] not cloned, skip"; skipped="$skipped $r"; continue; }
   cd "$d" || { log "[$r] cd failed"; failed="$failed $r"; continue; }
@@ -203,6 +209,14 @@ while IFS='|' read -r r branch fork install; do
   # A fork syncs from its parent; the owner's own repo from its own origin.
   src=upstream
   [ "$fork" = "false" ] && src=origin
+
+  # A fork's fast-forward is published to its push remote: check it exists
+  # before anything moves, so a missing remote cannot leave a half-synced repo.
+  if [ "$src" = "upstream" ] && ! git remote get-url "$push" >/dev/null 2>&1; then
+    log "[$r] no '$push' remote to push the fork to (push_remote in the manifest) -> failed"
+    failed="$failed $r"
+    continue
+  fi
 
   # A manifest entry whose clone lacks the source remote (or names a branch
   # that does not exist there) must not read as "already up to date": with no
@@ -273,10 +287,10 @@ while IFS='|' read -r r branch fork install; do
   # The owner's own repo was fast-forwarded from origin itself: nothing to push.
   if [ "$src" = "origin" ]; then
     [ "$repo_ok" -eq 1 ] && synced="$synced $r"
-  elif git push -q origin "$branch" 2>>"$LOG"; then
+  elif git push -q "$push" "$branch" 2>>"$LOG"; then
     [ "$repo_ok" -eq 1 ] && synced="$synced $r"
   else
-    log "[$r] push to origin FAILED (auth/network?)"
+    log "[$r] push to $push FAILED (auth/network?)"
     failed="$failed $r"
   fi
 done < <(printf '%s\n' "$entries")
@@ -289,7 +303,7 @@ fi
 # as behind (or as 0/0) would misreport its state.
 manual=""
 if [ -n "$manual_entries" ]; then
-  while IFS='|' read -r r branch fork _; do
+  while IFS='|' read -r r branch fork _ _; do
     d="$GH_ROOT/$r"
     if [ "$fork" = "false" ]; then
       log "[$r] manual-sync: own repo, not a fork, nothing to measure"
