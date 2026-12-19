@@ -602,7 +602,7 @@ npx skills add <owner>/<repo> --skill <name> -g   # -g = all projects (~/.claude
 ic-doctor
 ```
 
-`ic-doctor` (in `files/bin`, already on `PATH`) is a read-only check with seven sections: this checkout's path against the `dotfilesDir` declared in the entry module for the detected platform, plus the app-config symlinks and shell hook that path feeds; every fork's clone, remotes, branch, and cleanliness; every binary's presence and `--version`, plus on macOS the linked C++ lint tools (a warning, since only C++ work needs them); every skill symlink in both directories; the daily sync schedule (launchd agent on macOS, systemd user timer on Linux) and its last log line; `gh` plus quota-axi auth; and the cross-tool default chain (`~/AGENTS.md` and the tool-neutral manual behind it, codex `AGENTS.md` and skills, Grok's separate `AGENTS.md`, skills, and agent definitions, plus the `grok` binary resolving to `~/.local/bin/grok` with no second copy on `PATH`, Gemini's `~/.gemini/AGENTS.md` with the `context.fileName` entry that loads it, and Muse's native `AGENTS.md`).
+`ic-doctor` (in `files/bin`, already on `PATH`) is a read-only check with seven sections: this checkout's path against the `dotfilesDir` declared in the entry module for the detected platform, plus the app-config symlinks and shell hook that path feeds; every fork's clone, remotes, branch, and cleanliness; every binary's presence and `--version`, plus on macOS the linked C++ lint tools (a warning, since only C++ work needs them); every skill symlink in both directories; the daily sync schedule (launchd agent on macOS, systemd user timer on Linux) and its last log line; `gh` plus quota-axi auth; and the cross-tool default chain (`~/AGENTS.md` and the tool-neutral manual behind it, codex `AGENTS.md` and skills, Grok's separate `AGENTS.md`, skills, and agent definitions, plus the `grok` binary resolving to `~/.local/bin/grok` with no second copy on `PATH`, Gemini's `~/.gemini/AGENTS.md` with the `context.fileName` entry that loads it, and Muse's native `AGENTS.md`), ending with `ic-mcp --check` for every MCP server registered in every installed agent tool.
 A `~/.grok/AGENTS.md` or `~/.gemini/AGENTS.md` that points anywhere other than its own tool's manual is a FAIL naming the actual target, reported whether or not that manual or the agents repo exists, because one tool silently loading another tool's operating manual is the fault this layer exists to prevent.
 A `~/AGENTS.md` still resolving to `~/.claude/CLAUDE.md` while the neutral build exists is the same FAIL; that target is only `ok` when the agents repo is absent, since there is then no neutral manual to point at.
 Agent definitions are optional: an agents repo with no `grok/agents/*.md` is only a warning, while a definition that exists but is not linked is a FAIL.
@@ -615,7 +615,7 @@ A healthy system ends with `ic-doctor: all checks passed`.
 
 ### Maintenance: adding a new tool to the rotation
 
-The checklist when adopting the next tool, so it inherits all five layers:
+The checklist when adopting the next tool, so it inherits every layer above:
 
 1. Fork, clone, and set the `upstream` remote (Step 2 pattern).
 2. Build and put it on `PATH`: `pnpm install --frozen-lockfile && pnpm run build && npm link` for Node tools, or `make build && install -m755 <bin> ~/go/bin/<bin>` for Go tools.
@@ -623,7 +623,7 @@ The checklist when adopting the next tool, so it inherits all five layers:
 4. Add the repo to the fleet manifest (`~/github/.fleet/manifest.yaml`), with its default branch and install command, so the daily sync picks it up.
    Follow "Add a repo to the fleet" in `~/github/.fleet/README.md` to the end: a `sync: true` fork must also be added to the `FLEET_SYNC_TOKEN` token's repository list, or every server-side run fails with HTTP 403.
 5. Add it to the `FORKS`, `BINARIES`, and `SKILLS` lists in `files/bin/ic-doctor`, and its skill to the matching `SKILLS` list in `tests/ic_doctor_test.sh`.
-6. Optionally add a short alias in `files/zsh/ic-workflow.zsh`.
+6. Optionally add a short alias in `files/zsh/ic-workflow.zsh`, and, if it ships an MCP server, a `SERVERS` entry and `spec` case in `files/bin/ic-mcp`.
 7. Run `syncforks-dry` and `ic-doctor` to confirm, then commit the dotfiles change.
 
 A skill owned by this repo needs none of the list edits above: add `files/skills/<name>/SKILL.md` (the `learn-eval` skill does this behind its quality gate), run `ic-link`, confirm with `ic-doctor`, and ship through `no-mistakes`.

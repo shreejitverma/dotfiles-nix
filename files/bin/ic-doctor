@@ -188,7 +188,7 @@ echo "[5/7] daily sync"
 # a warning rather than a failure.
 case "$TARGET" in
   darwin)
-    if launchctl list 2>/dev/null | grep -q "sync-forks"; then
+    if grep -q "sync-forks" < <(launchctl list 2>/dev/null); then
       ok "launchd agent loaded (daily 10:00)"
     else
       bad "launchd agent not loaded (run: rebuild)"
@@ -236,7 +236,7 @@ if command -v quota-axi >/dev/null 2>&1; then
   # run. Matching the row shape also steps around the attention lines, whose
   # third field is a word such as "stale" or "headroom_unknown" rather than a
   # number, so a rate-limited or unauthenticated read still warns.
-  if quota-axi --provider claude 2>/dev/null | grep -qE '^  claude,[^,]+,[0-9]+,'; then
+  if grep -qE '^  claude,[^,]+,[0-9]+,' < <(quota-axi --provider claude 2>/dev/null); then
     ok "quota-axi reads live claude quota"
   else
     warn "quota-axi cannot read claude quota; its own attention block says whether that is auth (run: quota-axi --allow-keychain-prompt auth) or a transient rate limit"
@@ -526,7 +526,7 @@ if [ -d "$GH_ROOT/agents" ]; then
     if manuals_out=$("$GH_ROOT/agents/bin/build-manuals" --check 2>&1); then
       ok "agents manuals match their sources"
     else
-      bad "agents manuals are stale or hand-edited: $(printf '%s\n' "$manuals_out" | grep -m1 'is stale or hand-edited' || printf '%s\n' "$manuals_out" | tail -1) (run: ~/github/agents/bin/build-manuals)"
+      bad "agents manuals are stale or hand-edited: $(grep -m1 'is stale or hand-edited' <<<"$manuals_out" || printf '%s\n' "$manuals_out" | tail -1) (run: ~/github/agents/bin/build-manuals)"
     fi
   fi
   if [ -n "$(git -C "$GH_ROOT/agents" status --porcelain 2>/dev/null | head -1)" ]; then

@@ -54,7 +54,7 @@ Earlier sync PRs were squash-merged for exactly this reason; the ancestry was re
 
 ## Testing
 
-Seven suites:
+Eight suites:
 
 ```bash
 bash tests/mac_setup_test.sh        # setup/mac.sh, stubbed
