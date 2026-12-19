@@ -494,6 +494,80 @@ assert_grep "$HOME_N/notifications.log" 'sync-forks: failures' "N: failure notif
 assert_grep "$HOME_N/notifications.log" 'romeo-nobranch' "N: failure notification names the unmeasured fork"
 
 # =============================================================================
+# Scenario group O: is_fork: false entries are the owner's own repos. They
+# have no parent, so they are pulled from their own origin: fast-forwarded and
+# reinstalled, never pushed and never sent to gh repo sync. A sync:false own
+# repo is passed over, not failed for lacking an upstream remote.
+# uniform-own       own, 2 behind origin, install -> ff from origin, reinstalled
+# victor-ownahead   own, 1 unpushed local commit  -> ahead-only, origin untouched
+# whiskey-ownoff    own, sync: false              -> passed over, not failed
+# Expected notification: none.
+# =============================================================================
+echo "== scenario O: own repos pull from origin =="
+HOME_O="$(new_home o)"
+make_own() { # name behind ahead home
+  local name="$1" behind="$2" ahead="$3" home="$4"
+  local seed="$SANDBOX/seed/$name" or="$REMOTES/$name-or.git" clone="$home/github/$name" i
+  git init -q -b main "$seed"
+  echo base >"$seed/f.txt"
+  git -C "$seed" add -A && gcommit "$seed" "base"
+  git clone -q --bare "$seed" "$or"
+  git clone -q "$or" "$clone"
+  for ((i = 1; i <= ahead; i++)); do
+    echo "local$i" >>"$clone/local.txt"
+    git -C "$clone" add -A && gcommit "$clone" "local $i"
+  done
+  for ((i = 1; i <= behind; i++)); do
+    echo "or$i" >>"$seed/or.txt"
+    git -C "$seed" add -A && gcommit "$seed" "origin $i"
+  done
+  [ "$behind" -gt 0 ] && git -C "$seed" push -q "$or" main
+  return 0
+}
+make_own uniform-own 2 0 "$HOME_O"
+make_own victor-ownahead 0 1 "$HOME_O"
+make_own whiskey-ownoff 1 0 "$HOME_O"
+cat >"$HOME_O/github/.fleet/manifest.yaml" <<EOF
+- name: uniform-own
+  is_fork: false
+  sync: true
+  install: "cat >/dev/null && touch \$HOME/uniform-installed"
+- name: victor-ownahead
+  is_fork: false
+  sync: true
+- name: whiskey-ownoff
+  is_fork: false
+  sync: false
+EOF
+UNIFORM_BEFORE="$(sha "$HOME_O/github/uniform-own")"
+VICTOR_BEFORE="$(sha "$HOME_O/github/victor-ownahead")"
+VICTOR_ORIGIN_BEFORE="$(sha "$REMOTES/victor-ownahead-or.git")"
+WHISKEY_BEFORE="$(sha "$HOME_O/github/whiskey-ownoff")"
+
+run_sync "$HOME_O" --dry-run >"$SANDBOX/run-o-dry.out" 2>&1
+assert_eq "$?" 0 "O: dry run exits 0"
+LOG_O="$HOME_O/github/.fleet/logs/sync-$TODAY.log"
+assert_grep "$LOG_O" '\[uniform-own\] behind=2 ahead=0 vs origin/main' "O: dry run measures an own repo against origin"
+assert_eq "$(sha "$HOME_O/github/uniform-own")" "$UNIFORM_BEFORE" "O: dry run leaves the own repo unmoved"
+rm -f "$LOG_O"
+
+run_sync "$HOME_O" >"$SANDBOX/run-o.out" 2>&1
+assert_eq "$?" 0 "O: sync-forks exits 0"
+assert_grep "$LOG_O" '\[uniform-own\] fast-forwarded 2 commit' "O: behind own repo fast-forwarded"
+assert_eq "$(sha "$HOME_O/github/uniform-own")" "$(sha "$REMOTES/uniform-own-or.git")" "O: own repo local main at origin head"
+assert_file "$HOME_O/uniform-installed" "O: own repo reinstalled after the fast-forward"
+assert_not_grep "$LOG_O" 'no upstream/' "O: own repos not failed for lacking an upstream remote"
+assert_grep "$LOG_O" '\[victor-ownahead\] ahead-only: 1 unpushed' "O: unpushed own commit reported"
+assert_eq "$(sha "$HOME_O/github/victor-ownahead")" "$VICTOR_BEFORE" "O: ahead own repo local branch untouched"
+assert_eq "$(sha "$REMOTES/victor-ownahead-or.git")" "$VICTOR_ORIGIN_BEFORE" "O: ahead own repo never published"
+assert_grep "$LOG_O" '\[whiskey-ownoff\] manual-sync: own repo, not a fork' "O: sync:false own repo passed over"
+assert_eq "$(sha "$HOME_O/github/whiskey-ownoff")" "$WHISKEY_BEFORE" "O: sync:false own repo untouched"
+assert_not_grep "$HOME_O/gh-calls.log" 'repo sync' "O: gh repo sync never called for own repos"
+assert_grep "$LOG_O" 'synced:\[ uniform-own \]' "O: pulled own repo counted as synced"
+assert_grep "$LOG_O" 'failed:\[ \]' "O: no failures"
+assert_no_file "$HOME_O/notifications.log" "O: no notification"
+
+# =============================================================================
 # Scenario group F: ic-workflow.zsh sources the generated fleet aliases.
 # =============================================================================
 echo "== scenario F: fleet aliases hook =="
