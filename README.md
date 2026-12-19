@@ -396,7 +396,9 @@ Edits made through the symlinks land in the repo; commit and push there as usual
 Each tool owns its config file, so registration goes through that tool's own `mcp add`, with commands recorded as absolute paths because clients start servers without the shell profile.
 A server already recorded with the same command and arguments is left alone, so a re-run writes nothing; one disabled in a tool stays disabled; servers outside the table (such as `x-axi`) are never touched; and a server whose clone or dependencies are missing is skipped with a warning rather than registered half-built.
 Each Python server runs under the first interpreter on PATH that meets its minimum, trying `python3` and then versioned names newest first, so a stock macOS `/usr/bin/python3` (3.9) never records a colibri that cannot start.
-Reading the Codex and Grok TOML configs needs Python 3.11+ (`tomllib`); without one, those two are reported as a FAIL naming that requirement and left untouched.
+Reading the Codex and Grok TOML configs needs Python 3.11+ (`tomllib`); without one, those two are reported as a FAIL naming that requirement and left untouched, and with no working `python3` at all the run is a single FAIL that registers nothing.
+Every activation provides that interpreter: a Home Manager step in `nix/home/common.nix` runs the declared `uv python install 3.13`, which links `~/.local/bin/python3.13` (first on the `ic-mcp` PATH) without changing what `python3` means in a shell, is a no-op once installed, and only warns when offline.
+Every skip or failure caused by a missing interpreter names the same fix: `uv python install 3.13`, or a rebuild.
 `ic-mcp --check` is the read-only form, and `ic-doctor` runs it.
 
 ### Complete software inventory
@@ -410,6 +412,7 @@ This is the full map; if something is installed and not listed here, it is unman
 | Bootstrap | `setup/install.sh` -> `setup/mac.sh` | Determinate Nix, Homebrew, nvm + Node LTS (fallback; the primary Node is Homebrew's) |
 | System config | `nix/host.nix` | `starship`; brew formulas `autoconf`, `herdr`, and the C++ toolchain `cmake`, `ninja`, `ccache`, `llvm` (keg-only); casks `wezterm`, `amethyst`, `opensuperwhisper`; macOS defaults (incl. OpenSuperWhisper Cmd+` record hotkey) |
 | User packages | `nix/home/common.nix` `home.packages` | `git curl wget jq fd fastfetch ripgrep killall lazygit tree bun rustup zip unzip just dust duf procs sd btop tokei tealdeer uv ruff difftastic` |
+| Managed Python | `nix/home/common.nix` `home.activation.uvPython` | CPython 3.13 through `uv python install 3.13`, linked as `~/.local/bin/python3.13` only (no `--default`), for `ic-mcp`'s config reader and Python MCP servers |
 | User programs | `nix/home/common.nix` `programs.*` | `git`+`delta`, `starship`, `bat`, `fzf`, `zoxide`, `atuin`, `direnv`, `zsh`, `eza` |
 | C++ lint tools | `nix/home/darwin.nix` `home.file` | links to Homebrew LLVM's `clang-format`, `clang-tidy`, `run-clang-tidy`, `clang-apply-replacements`, `git-clang-format` in `~/.local/share/ic/llvm-tools`, on `PATH` without shadowing Apple `clang` |
 | Desktop layer | `nix/home/desktop.nix` | fonts (Hack Nerd Font, Roboto, Noto, Font Awesome) and the linked WezTerm and herdr configs |

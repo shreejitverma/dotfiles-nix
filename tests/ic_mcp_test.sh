@@ -51,8 +51,10 @@ import collections, sys
 sys.version_info = collections.namedtuple("version_info", "major minor micro releaselevel serial")(3, 9, 6, "final", 0)
 sys.modules["tomllib"] = None
 PY
-plant_python() { # path new|old
-  if [ "$2" = old ]; then
+plant_python() { # path new|old|broken
+  if [ "$2" = broken ]; then
+    printf '#!/bin/sh\necho "python3: no interpreter behind this shim" >&2\nexit 127\n' >"$1"
+  elif [ "$2" = old ]; then
     printf '#!/bin/sh\nPYTHONPATH="%s" exec "%s" "$@"\n' "$OLD_SITE" "$PY" >"$1"
   else
     printf '#!/bin/sh\nexec "%s" "$@"\n' "$PY" >"$1"
@@ -293,10 +295,25 @@ for t in codex grok; do
   assert_not_grep "$H8/mcp-calls.log" "^$t " "8: $t's CLI is never run"
 done
 assert_not_grep "$SANDBOX/run8.out" "unreadable" "8: a missing parser is never reported as an unreadable config"
+assert_eq "$(grep -c 'uv python install 3.13' "$SANDBOX/run8.out")" "$(grep -c 'FAIL\|warn' "$SANDBOX/run8.out")" "8: every skip and failure names the uv-managed Python fix"
 
-echo "== scenario 9: bad usage =="
+echo "== scenario 9: with no working python3 at all, one failure and nothing run =="
+H9="$SANDBOX/h9"
+write_stub "$H9"
+make_clones "$H9"
+for v in "" .15 .14 .13 .12 .11 .10; do
+  plant_python "$H9/.local/bin/python3$v" broken
+done
+for mode in "" --check; do
+  run_mcp "$H9" ${mode:+"$mode"} >"$SANDBOX/run9.out" 2>&1
+  assert_eq "$?" 1 "9: ic-mcp ${mode:-(plain)} exits 1"
+  assert_eq "$(cat "$SANDBOX/run9.out")" "  FAIL  no working python3 on PATH to read the agent configs, nothing registered (run: uv python install 3.13, or rebuild)" "9: ic-mcp ${mode:-(plain)} prints one failure naming the fix, never a per-tool tomllib failure"
+done
+assert_eq "$(cat "$H9/mcp-calls.log" 2>/dev/null)" "" "9: no tool CLI is run"
+
+echo "== scenario 10: bad usage =="
 run_mcp "$H6" --bogus >/dev/null 2>&1
-assert_eq "$?" 2 "9: an unknown argument exits 2"
+assert_eq "$?" 2 "10: an unknown argument exits 2"
 
 echo
 if [ "$FAILS" -eq 0 ]; then

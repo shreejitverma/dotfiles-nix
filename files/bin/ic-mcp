@@ -57,7 +57,10 @@ python_at_least() {
 
 # Reads the tools' configs. TOML needs tomllib (3.11+); JSON reads on any
 # python3, so an older one still serves the JSON-configured tools.
-READER=$(python_at_least 11 || python_at_least 0) || READER=""
+READER=$(python_at_least 11 || python_at_least 0) || {
+  bad "no working python3 on PATH to read the agent configs, nothing registered (run: uv python install 3.13, or rebuild)"
+  exit "$status"
+}
 
 # spec <server>: sets SPEC to the launch command and arguments, or sets WHY to
 # the reason the server cannot run here and returns 1.
@@ -71,14 +74,14 @@ spec() {
       # start, stop, status. Standard library Python only.
       f="$GH_ROOT/colibri/c/coli"
       [ -f "$f" ] || { WHY="no clone at ~/github/colibri"; return 1; }
-      py=$(python_at_least 10) || { WHY="needs python3 3.10+ on PATH"; return 1; }
+      py=$(python_at_least 10) || { WHY="needs python3 3.10+ (run: uv python install 3.13, or rebuild)"; return 1; }
       SPEC=("$py" "$f" mcp)
       ;;
     diagram-design)
       # Check, render, and export an existing diagram file.
       f="$GH_ROOT/diagram-design/skills/diagram-design/scripts/mcp_server.py"
       [ -f "$f" ] || { WHY="no clone at ~/github/diagram-design"; return 1; }
-      py=$(python_at_least 9) || { WHY="needs python3 3.9+ on PATH"; return 1; }
+      py=$(python_at_least 9) || { WHY="needs python3 3.9+ (run: uv python install 3.13, or rebuild)"; return 1; }
       SPEC=("$py" "$f")
       ;;
     gods-eye-view)
@@ -96,10 +99,9 @@ spec() {
 }
 
 # recorded <tool> <server>: what the tool's own config holds for the server,
-# read without running the tool: "absent", "unreadable", "noparser" (no
-# python3 able to parse it), or "present|disabled <json [command, args...]>".
+# read without running the tool: "absent", "unreadable", "noparser" (READER
+# predates tomllib), or "present|disabled <json [command, args...]>".
 recorded() {
-  [ -n "$READER" ] || { echo noparser; return; }
   "$READER" - "$1" "$2" <<'PY'
 import json, os, sys
 
@@ -182,7 +184,7 @@ for name in $SERVERS; do
         bad "$name: $tool config unreadable, not touched"
         continue ;;
       noparser)
-        bad "$name: $tool config not read, needs python3 3.11+ (tomllib), not touched"
+        bad "$name: $tool config not read, needs python3 3.11+ for tomllib (run: uv python install 3.13, or rebuild), not touched"
         continue ;;
     esac
     if [ "$CHECK" -eq 1 ]; then
