@@ -25,6 +25,13 @@
 # behind upstream, named in the log and (if no failure or divergence outranks
 # it) in one notification, so a deliberate fork cannot drift in silence. A
 # sync:false fork that cannot be measured fails like any other repo.
+#
+# An entry with is_fork: false is the owner's own repo, not a fork: it has no
+# parent to sync from, so its source is its own origin. With sync: true it is
+# pulled, never published: the same skips, identity check, and ff-only rule
+# apply against origin/<branch>, but there is no gh repo sync and no push (the
+# commits came from origin). A sync:false own repo is not a fork to measure and
+# is passed over. An entry with no is_fork key is a fork.
 set -uo pipefail
 
 # Platform differences (PATH, notifications) live in one place, shared with
@@ -61,7 +68,7 @@ if [ ! -f "$MANIFEST" ]; then
   exit 0
 fi
 
-# Parse the manifest into "name|default_branch|install" lines for the entries
+# Parse the manifest into "name|default_branch|is_fork|install" lines for the entries
 # whose sync: value is the argument ("true" or "false"; an entry with no sync:
 # key matches neither). The manifest format is controlled by us (flat
 # two-space keys under "- name:" items), so a line-oriented awk pass is
@@ -69,11 +76,12 @@ fi
 manifest_entries() { # sync value
   awk -v want="$1" '
     function flush() {
-      if (name != "" && sync == want) printf "%s|%s|%s\n", name, branch, install
-      name = ""; branch = "main"; sync = ""; install = "none"
+      if (name != "" && sync == want) printf "%s|%s|%s|%s\n", name, branch, fork, install
+      name = ""; branch = "main"; sync = ""; fork = "true"; install = "none"
     }
     /^- name:/        { flush(); name = $3 }
     /^  default_branch:/ { branch = $2 }
+    /^  is_fork:/     { fork = $2 }
     /^  sync:/        { sync = $2 }
     /^  install:/     {
       install = $0
@@ -162,7 +170,7 @@ if [ "$entry_count" -eq 0 ] && [ "$manual_count" -eq 0 ]; then
 fi
 
 if [ "$entry_count" -gt 0 ]; then
-while IFS='|' read -r r branch install; do
+while IFS='|' read -r r branch fork install; do
   d="$GH_ROOT/$r"
   [ -d "$d/.git" ] || { log "[$r] not cloned, skip"; skipped="$skipped $r"; continue; }
   cd "$d" || { log "[$r] cd failed"; failed="$failed $r"; continue; }
@@ -192,20 +200,24 @@ while IFS='|' read -r r branch install; do
 
   fetch_with_retry "$r" --all --prune || { failed="$failed $r"; continue; }
 
-  # A manifest entry whose clone lacks the upstream remote (or names a branch
+  # A fork syncs from its parent; the owner's own repo from its own origin.
+  src=upstream
+  [ "$fork" = "false" ] && src=origin
+
+  # A manifest entry whose clone lacks the source remote (or names a branch
   # that does not exist there) must not read as "already up to date": with no
   # ref to compare against, both counts below would come back 0.
-  if ! git rev-parse --verify --quiet "refs/remotes/upstream/$branch" >/dev/null; then
-    log "[$r] no upstream/$branch after fetch (missing remote or wrong branch?) -> failed"
+  if ! git rev-parse --verify --quiet "refs/remotes/$src/$branch" >/dev/null; then
+    log "[$r] no $src/$branch after fetch (missing remote or wrong branch?) -> failed"
     failed="$failed $r"
     continue
   fi
 
-  behind=$(git rev-list --count "$branch..upstream/$branch" 2>/dev/null || echo 0)
-  ahead=$(git rev-list --count "upstream/$branch..$branch" 2>/dev/null || echo 0)
+  behind=$(git rev-list --count "$branch..$src/$branch" 2>/dev/null || echo 0)
+  ahead=$(git rev-list --count "$src/$branch..$branch" 2>/dev/null || echo 0)
 
   if [ "$DRY" -eq 1 ]; then
-    log "[$r] behind=$behind ahead=$ahead vs upstream/$branch"
+    log "[$r] behind=$behind ahead=$ahead vs $src/$branch"
     continue
   fi
 
@@ -214,7 +226,7 @@ while IFS='|' read -r r branch install; do
   # when local commits exist but are unpushed, leaving the next push rejected
   # as non-fast-forward. Non-fatal: local sync below is the layer that must
   # succeed. -b pins it to the manifest branch the rest of this loop uses.
-  if [ "$ahead" -eq 0 ] && command -v gh >/dev/null 2>&1; then
+  if [ "$src" = "upstream" ] && [ "$ahead" -eq 0 ] && command -v gh >/dev/null 2>&1; then
     gh repo sync "shreejitverma/$r" -b "$branch" </dev/null >>"$LOG" 2>&1 \
       && log "[$r] server-side fork sync ok" \
       || log "[$r] server-side fork sync skipped (offline or API error)"
@@ -225,7 +237,7 @@ while IFS='|' read -r r branch install; do
   # branch, which stays local until a human pushes it. The push below happens
   # only after an actual fast-forward.
   if [ "$behind" -gt 0 ] && [ "$ahead" -gt 0 ]; then
-    log "[$r] DIVERGED: $ahead local, $behind upstream commit(s) -> left untouched, resolve manually"
+    log "[$r] DIVERGED: $ahead local, $behind $src commit(s) -> left untouched, resolve manually"
     diverged="$diverged $r"
     continue
   fi
@@ -235,13 +247,13 @@ while IFS='|' read -r r branch install; do
     continue
   fi
   if [ "$behind" -eq 0 ]; then
-    log "[$r] already up to date with upstream"
+    log "[$r] already up to date with $src"
     synced="$synced $r"
     continue
   fi
 
   repo_ok=1
-  if git merge --ff-only "upstream/$branch" >>"$LOG" 2>&1; then
+  if git merge --ff-only "$src/$branch" >>"$LOG" 2>&1; then
     log "[$r] fast-forwarded $behind commit(s)"
     if [ -n "$install" ] && [ "$install" != "none" ]; then
       if ( cd "$d" && eval "$install" </dev/null >>"$LOG" 2>&1 ); then
@@ -258,7 +270,10 @@ while IFS='|' read -r r branch install; do
     continue
   fi
 
-  if git push -q origin "$branch" 2>>"$LOG"; then
+  # The owner's own repo was fast-forwarded from origin itself: nothing to push.
+  if [ "$src" = "origin" ]; then
+    [ "$repo_ok" -eq 1 ] && synced="$synced $r"
+  elif git push -q origin "$branch" 2>>"$LOG"; then
     [ "$repo_ok" -eq 1 ] && synced="$synced $r"
   else
     log "[$r] push to origin FAILED (auth/network?)"
@@ -274,8 +289,12 @@ fi
 # as behind (or as 0/0) would misreport its state.
 manual=""
 if [ -n "$manual_entries" ]; then
-  while IFS='|' read -r r branch _; do
+  while IFS='|' read -r r branch fork _; do
     d="$GH_ROOT/$r"
+    if [ "$fork" = "false" ]; then
+      log "[$r] manual-sync: own repo, not a fork, nothing to measure"
+      continue
+    fi
     if [ ! -d "$d/.git" ]; then
       log "[$r] manual-sync: not cloned, skip"
       continue

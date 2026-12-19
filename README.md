@@ -311,6 +311,7 @@ The eleven other than `ship` and `runner-up` are adapted from [ECC](https://gith
 `files/bin/sync-forks` reads the fleet manifest (`~/github/.fleet/manifest.yaml`, the single source of truth for the repo list, maintained outside this repo), re-asserts commit identity, and fast-forwards each `sync: true` fork's default branch from upstream; `sync: false` forks are only fetched and measured.
 It never merges: a fork with local commits is reported as diverged (or ahead) and left untouched, locally and on GitHub.
 When a fast-forward actually updated a repo, it pushes the fork and re-runs that repo's install command from the manifest.
+An `is_fork: false` entry is one of the owner's own repos: it has no parent, so it is pulled from its own `origin` with the same skips and fast-forward-only rule, reinstalled when it moved, and never pushed or sent to `gh repo sync`; a `sync: false` own repo is passed over.
 A launchd agent defined in `nix/home/darwin.nix` runs it daily at 10:00 on macOS, with `RunAtLoad` catching runs missed while the machine was off; `nix/home/linux.nix` schedules the same run as a systemd user timer, and `nix/home/wsl.nix` ships that timer disabled.
 Logs land in `~/github/.fleet/logs/` with 30-day rotation, and a desktop notification fires only when something needs a human: a failure, a diverged fork, or a `sync: false` fork behind upstream.
 `syncforks` and `syncforks-dry` run it by hand.
@@ -386,7 +387,7 @@ This is the full map; if something is installed and not listed here, it is unman
 | npm globals | `npm install -g` | `pnpm` (build tool for all Node forks) |
 | Native installers | vendor scripts | `claude` (Claude Code, `curl -fsSL https://claude.ai/install.sh \| bash`); `grok` (xAI Grok Build, `curl -fsSL https://x.ai/cli/install.sh \| bash`, binary at `~/.local/bin/grok`) |
 | Go builds | `sync-forks` / manual | `no-mistakes`, `treehouse`, `runner-up` into `~/go/bin` |
-| npm links | `sync-forks` / manual | `chrome-devtools-axi`, `gh-axi`, `gnhf`, `lavish-axi`, `quota-axi`, `tasks-axi` via `sync-forks`; `x-axi` manual (not in the fleet manifest) |
+| npm links | `sync-forks` / manual | `chrome-devtools-axi`, `gh-axi`, `gnhf`, `lavish-axi`, `quota-axi`, `tasks-axi`, `x-axi` via `sync-forks` (x-axi pulled from its own origin) |
 | Skills installer | `npx skills` | third-party skills: `deploy-to-vercel`, `find-skills`, `vercel-*`, `web-design-guidelines`, `writing-guidelines` |
 | Symlink farm | `ic-link` | all skill, instruction-chain, and personal-layer links |
 
@@ -463,7 +464,7 @@ git clone https://github.com/shreejitverma/x-axi.git
 ```
 
 wheelhouse forks from `ImZoomBoy/wheelhouse` because the original `kunchenguid/wheelhouse` repository was removed, and archify forks from its author, `tt-a1i/archify`.
-x-axi is not a fork, so it is a plain clone with no upstream remote, and `sync-forks` does not update it.
+x-axi is not a fork, so it is a plain clone with no upstream remote; its manifest entry is `is_fork: false`, so `sync-forks` pulls it from its own origin instead.
 
 **Step 3: build the Go tools into `~/go/bin`.**
 
@@ -511,7 +512,7 @@ On a machine without that manifest the sync logs that there is nothing to sync a
 
 ```bash
 rebuild
-syncforks-dry   # verify: every manifest repo reports how far behind/ahead of upstream it is
+syncforks-dry   # verify: every manifest repo reports how far behind/ahead of its source (upstream, or origin for own repos) it is
 ```
 
 **Step 8: one-time per-tool setup.**
@@ -638,14 +639,14 @@ A skill owned by this repo needs none of the list edits above: add `files/skills
   Keychain access has not been granted; run `quota-axi --allow-keychain-prompt auth` and click "Always Allow".
 - **sync-forks skipped a repo.**
   By design it skips uncommitted changes, an in-progress rebase or merge, a branch other than the manifest's default branch, an uncloned manifest entry, and unpushed local commits; the log line names the reason.
-  A `sync: false` entry is fetched and measured only.
+  A `sync: false` fork is fetched and measured only; a `sync: false` own repo (`is_fork: false`) is passed over.
   When it is behind upstream the log names the counts and, if no failure or diverged fork outranks it, one notification asks for a manual merge.
-  A `sync: false` entry that cannot be measured (no `upstream` remote, a failed fetch, or a missing local or upstream branch) fails like any other repo.
+  A `sync: false` fork that cannot be measured (no `upstream` remote, a failed fetch, or a missing local or upstream branch) fails like any other repo.
   The branch and the fork remote are left untouched.
   Fix the cause and rerun `syncforks`.
 - **sync-forks reported a diverged fork.**
-  It never merges: a fork that is both ahead of and behind upstream is left untouched, locally and on GitHub.
-  Reconcile by hand in that clone (for example `git merge upstream/main`, keeping your changes), push, and the next run takes over again.
+  It never merges: a fork that is both ahead of and behind upstream (or an own repo both ahead of and behind origin) is left untouched, locally and on GitHub.
+  Reconcile by hand in that clone (for example `git merge upstream/main`, or `origin/main` for an own repo, keeping your changes), push, and the next run takes over again.
 - **Where are the sync logs?**
   `~/github/.fleet/logs/sync-YYYYMMDD.log` on every platform, one file per day with 30 days kept.
   On macOS launchd's own streams land next to them as `launchd.out.log` and `launchd.err.log`; on Linux the run's output is also in `journalctl --user -u sync-forks`.
@@ -666,6 +667,7 @@ The `ship` skill encodes the whole loop, so any agent in any tool can be told `/
 - Before ending a long agent session, invoke the `stow` skill so preferences, project facts, and unfinished next steps land on disk instead of dying with the context window; when a stowed lesson keeps recurring, `learn-eval` turns it into a skill.
 - Before bed, hand the backlog to `gn` (gnhf) for a supervised overnight run, and read the results over coffee.
 - Every day at 10:00, `sync-forks` fast-forwards every `sync: true` fork from its upstream, pushes, and reinstalls what changed.
+  Own repos (`is_fork: false`) are pulled from their own origin the same way, never pushed.
   `sync: false` forks are fetched and, when behind, named for a manual merge.
   It notifies only when something needs a human, so the toolchain stays current without a thought.
 
