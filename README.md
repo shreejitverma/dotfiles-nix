@@ -389,12 +389,14 @@ Edits made through the symlinks land in the repo; commit and push there as usual
 
 | Server | Launches | Needs |
 |---|---|---|
-| `colibri` | `python3 ~/github/colibri/c/coli mcp` | the clone; models are downloaded only through its `install` tool, on request |
-| `diagram-design` | `python3 ~/github/diagram-design/skills/diagram-design/scripts/mcp_server.py` | the clone |
+| `colibri` | `python3 ~/github/colibri/c/coli mcp` | the clone and Python 3.10+; models are downloaded only through its `install` tool, on request |
+| `diagram-design` | `python3 ~/github/diagram-design/skills/diagram-design/scripts/mcp_server.py` | the clone and Python 3.9+ |
 | `gods-eye-view` | `node ~/github/gods-eye-view/server/mcp/stdio.js --api-base http://localhost:4173` | the clone's `node_modules`, and the app running (`npm run dev`) for its tools to answer |
 
 Each tool owns its config file, so registration goes through that tool's own `mcp add`, with commands recorded as absolute paths because clients start servers without the shell profile.
-A server already recorded with the same command and arguments is left alone, so a re-run writes nothing; one disabled in a tool stays disabled; servers outside the table (such as `x-axi`) are never touched; and a server whose clone or dependencies are missing is skipped rather than registered half-built.
+A server already recorded with the same command and arguments is left alone, so a re-run writes nothing; one disabled in a tool stays disabled; servers outside the table (such as `x-axi`) are never touched; and a server whose clone or dependencies are missing is skipped with a warning rather than registered half-built.
+Each Python server runs under the first interpreter on PATH that meets its minimum, trying `python3` and then versioned names newest first, so a stock macOS `/usr/bin/python3` (3.9) never records a colibri that cannot start.
+Reading the Codex and Grok TOML configs needs Python 3.11+ (`tomllib`); without one, those two are reported as a FAIL naming that requirement and left untouched.
 `ic-mcp --check` is the read-only form, and `ic-doctor` runs it.
 
 ### Complete software inventory
