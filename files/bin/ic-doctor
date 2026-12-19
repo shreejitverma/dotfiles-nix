@@ -16,7 +16,8 @@
 #      gemini AGENTS.md and its context.fileName setting, muse AGENTS.md),
 #      plus the personal layer: Claude subagents and rules links, every hook
 #      script that claude/settings.json runs, and whether the generated
-#      manuals are current
+#      manuals are current, and every MCP server files/bin/ic-mcp manages
+#      registered in every installed agent tool
 #
 # Read-only: it never mutates anything. Exits non-zero if any check FAILs;
 # warns are informational and do not affect the exit code.
@@ -41,10 +42,10 @@ export PATH
 GH_ROOT="$HOME/github"
 FLEET_DIR="$GH_ROOT/.fleet"
 MANIFEST="$FLEET_DIR/manifest.yaml"
-FORKS="no-mistakes treehouse firstmate gnhf lavish-axi axi chrome-devtools-axi gh-axi tasks-axi wheelhouse quota-axi archify runner-up"
-BINARIES="no-mistakes treehouse gnhf lavish-axi chrome-devtools-axi gh-axi tasks-axi quota-axi x-axi"
+FORKS="no-mistakes treehouse firstmate gnhf lavish-axi axi chrome-devtools-axi gh-axi tasks-axi wheelhouse quota-axi archify runner-up diagram-design colibri gods-eye-view"
+BINARIES="no-mistakes treehouse gnhf lavish-axi chrome-devtools-axi gh-axi tasks-axi quota-axi x-axi ismet"
 # Skills from other repositories, plus every skill this checkout owns.
-SKILLS="archify axi chrome-devtools-axi gh-axi gnhf lavish no-mistakes quota-axi stow tasks-axi x-axi $(ic_owned_skills "$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" && cd ../.. && pwd)" | tr '\n' ' ')"
+SKILLS="archify axi chrome-devtools-axi diagram-design gh-axi gnhf lavish no-mistakes quota-axi stow tasks-axi x-axi $(ic_owned_skills "$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" && cd ../.. && pwd)" | tr '\n' ' ')"
 
 fail=0
 ok()   { printf '  ok    %s\n' "$*"; }
@@ -187,7 +188,7 @@ echo "[5/7] daily sync"
 # a warning rather than a failure.
 case "$TARGET" in
   darwin)
-    if launchctl list 2>/dev/null | grep -q "sync-forks"; then
+    if grep -q "sync-forks" < <(launchctl list 2>/dev/null); then
       ok "launchd agent loaded (daily 10:00)"
     else
       bad "launchd agent not loaded (run: rebuild)"
@@ -235,7 +236,7 @@ if command -v quota-axi >/dev/null 2>&1; then
   # run. Matching the row shape also steps around the attention lines, whose
   # third field is a word such as "stale" or "headroom_unknown" rather than a
   # number, so a rate-limited or unauthenticated read still warns.
-  if quota-axi --provider claude 2>/dev/null | grep -qE '^  claude,[^,]+,[0-9]+,'; then
+  if grep -qE '^  claude,[^,]+,[0-9]+,' < <(quota-axi --provider claude 2>/dev/null); then
     ok "quota-axi reads live claude quota"
   else
     warn "quota-axi cannot read claude quota; its own attention block says whether that is auth (run: quota-axi --allow-keychain-prompt auth) or a transient rate limit"
@@ -525,7 +526,7 @@ if [ -d "$GH_ROOT/agents" ]; then
     if manuals_out=$("$GH_ROOT/agents/bin/build-manuals" --check 2>&1); then
       ok "agents manuals match their sources"
     else
-      bad "agents manuals are stale or hand-edited: $(printf '%s\n' "$manuals_out" | grep -m1 'is stale or hand-edited' || printf '%s\n' "$manuals_out" | tail -1) (run: ~/github/agents/bin/build-manuals)"
+      bad "agents manuals are stale or hand-edited: $(grep -m1 'is stale or hand-edited' <<<"$manuals_out" || printf '%s\n' "$manuals_out" | tail -1) (run: ~/github/agents/bin/build-manuals)"
     fi
   fi
   if [ -n "$(git -C "$GH_ROOT/agents" status --porcelain 2>/dev/null | head -1)" ]; then
@@ -534,6 +535,10 @@ if [ -d "$GH_ROOT/agents" ]; then
 else
   warn "private agents repo not cloned (~/github/agents); personal layer unversioned"
 fi
+
+# MCP servers: ic-mcp --check is read-only, prints its own ok/warn/FAIL lines,
+# and exits 1 when a server is missing or stale in an installed tool.
+"$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/ic-mcp" --check || fail=1
 
 echo
 if [ "$fail" -eq 0 ]; then

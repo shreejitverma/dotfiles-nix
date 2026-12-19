@@ -5,6 +5,7 @@ bash tests/mac_setup_test.sh        # setup/mac.sh, stubbed
 bash tests/install_dispatch_test.sh # setup/install.sh detection and dispatch, stubbed
 bash tests/sync_forks_test.sh       # files/bin/sync-forks, sandboxed git fixtures
 bash tests/ic_link_test.sh          # files/bin/ic-link per-tool manual wiring, sandboxed HOME
+bash tests/ic_mcp_test.sh           # files/bin/ic-mcp MCP registration, stub agent CLIs
 bash tests/ic_doctor_test.sh        # files/bin/ic-doctor lint-tool, auth, and cross-tool checks (sections 3, 6, and 7), sandboxed HOME
 bash tests/ic_workflow_listing_test.sh # files/zsh/ic-workflow.zsh listing commands off a terminal, stub eza
 bash tests/linux_e2e_docker.sh      # real Linux and WSL install in a container
@@ -13,7 +14,7 @@ bash tests/linux_e2e_docker.sh      # real Linux and WSL install in a container
 All but the last never install anything and run anywhere.
 `.github/workflows/ci.yml` runs every suite except `linux_e2e_docker.sh` on macOS for each pull request and each push to `main`, alongside shellcheck at warning level over every bash script in the repo.
 `linux_e2e_docker.sh` needs Docker and skips itself when Docker is unavailable.
-All seven honour `DEBUG_KEEP_SANDBOX=1`, which leaves the scratch directory each one works in (per scenario, for `mac_setup_test.sh`) on disk for inspection after a failing run instead of removing it on exit.
+All eight honour `DEBUG_KEEP_SANDBOX=1`, which leaves the scratch directory each one works in (per scenario, for `mac_setup_test.sh`) on disk for inspection after a failing run instead of removing it on exit.
 
 `mac_setup_test.sh` is a regression test for `setup/mac.sh`.
 It never runs the script against the real machine, since that script installs Nix and activates a real `nix-darwin` system.
@@ -121,6 +122,15 @@ It covers:
 - every skill under `files/skills` in the invoking checkout, which must link into the declared `dotfilesDir` (not the invoking tree) and be mirrored for Claude and Grok; the list comes from `setup/lib/skills.sh`, the same helper `ic-link` uses, so the scenario needs no edit when a skill is added
 - a real directory where a skill link belongs (as `npx skills` leaves one), which `ic-link` must warn about and leave untouched rather than creating a link inside it
 - Claude subagents and rules in the agents repo, each linked one file at a time into `~/.claude/agents` and `~/.claude/rules`, keeping a subagent Claude itself wrote there, and never replacing a hand-written rule file with a link
+
+## ic_mcp_test.sh
+
+Runs the real `files/bin/ic-mcp` against fake `$HOME` directories.
+The five agent CLIs (`claude`, `codex`, `grok`, `gemini`, `agy`) are one stub planted in the sandbox's `~/.local/bin`, which `ic_default_path` puts first, together with a fixed `node` and a `python3` shim that runs the harness's own 3.11+ interpreter, so the recorded commands never depend on the host.
+Some scenarios replace that shim with one emulating the stock macOS Python 3.9: the real interpreter started with a `sitecustomize` that reports 3.9.6 and hides `tomllib`.
+The stub parses each tool's real `mcp add` and `mcp remove` syntax, writes the config file and format that tool really writes (JSON in `~/.claude.json`, `~/.gemini/settings.json`, and `~/.gemini/config/mcp_config.json`; TOML in `~/.codex/config.toml` and `~/.grok/config.toml`), refuses to re-add an existing name the way Claude does, and logs every call, so each assertion reads the resulting configuration rather than the script.
+
+It covers: a first run registering all three servers in all five tools with absolute commands and the server's own flags passed through, while a hand-added server is left untouched; a second run and `--check` calling no tool CLI at all; a stale entry failing `--check` and being repaired, with Claude's entry removed before it is re-added; a server disabled in a tool staying disabled and reading as a warning; a server without its clone or `node_modules` never being registered and a tool that is not installed being skipped, each a warning rather than a failure, in a plain run as well as in `--check`; a first `python3` that is 3.9 being kept for diagram-design (3.9+) but passed over for a newer versioned interpreter for colibri (3.10+) and for reading the TOML configs; only 3.9 interpreters on the sandbox PATH, where colibri is skipped naming the version it needs, diagram-design still lands in the three JSON-configured tools, and Codex and Grok fail naming the missing TOML parser rather than an unreadable config, with their CLIs never run, and every skip and failure naming `uv python install 3.13`; no working interpreter under any candidate name (each shim exits 127), where a plain run and `--check` both print exactly one FAIL naming that fix, never a per-tool `tomllib` failure, and no tool CLI is run; an unreadable config file failing the run and being left byte-for-byte; and an unknown argument exiting 2.
 
 ## ic_doctor_test.sh
 

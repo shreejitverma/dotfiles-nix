@@ -48,6 +48,17 @@ in
     difftastic
   ];
 
+  # A uv-managed Python 3.13 for files/bin/ic-mcp: it reads the Codex and Grok
+  # TOML configs with tomllib (3.11+) and starts the colibri MCP server (3.10+),
+  # and a stock macOS python3 is 3.9. uv links it as ~/.local/bin/python3.13
+  # only; without --default, what `python3` means in a shell is unchanged.
+  # Already installed is a no-op, and an offline activation warns and goes on.
+  home.activation.uvPython = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    if ! run ${pkgs.uv}/bin/uv python install --quiet 3.13; then
+      warnEcho "uv python install 3.13 failed (offline?); ic-mcp needs Python 3.11+, rerun it or rebuild when online"
+    fi
+  '';
+
   home.sessionVariables = {
     EDITOR = "vim";
     # The archify skill runs from its fork clone, which sync-forks keeps

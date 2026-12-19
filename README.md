@@ -252,10 +252,16 @@ This section documents how it is wired on my system today, and then gives the ex
 | [wheelhouse](https://github.com/ImZoomBoy/wheelhouse) | Cross-repo "what needs my decision" queue on GitHub Issues + Actions | runs on GitHub |
 | [archify](https://github.com/tt-a1i/archify) | Validated, browser-checked interactive HTML diagrams and one-page explainers from a description, Mermaid, or a traced repository | skill only |
 | [runner-up](https://github.com/kunchenguid/runner-up) | Self-hosted GitHub Actions runners on your own machines, one fresh place per job; this Mac's coordinator runs cryozen's Apple-silicon macOS CI in fresh tart clones | `runner-up` |
+| [diagram-design](https://github.com/cathrynlavery/diagram-design) | Editorial, brand-styled diagrams and charts as one self-contained HTML + SVG file, 54 types | skill + MCP server |
+| [colibri](https://github.com/JustVugg/colibri) | Local inference engine for large mixture-of-experts models (experts streamed from disk, Metal on Apple silicon), with OpenAI- and Anthropic-compatible endpoints | MCP server |
+| [gods-eye-view](https://github.com/bilawalsidhu/gods-eye-view) | Live 3D world view (aircraft, vessels, satellites, quakes, cameras) with a data MCP server that reads from the running app | MCP server |
+| [google-or-tools](https://github.com/google/or-tools) | Google's optimization suite (CP-SAT, routing, MathOpt); the clone is a local docs and examples mirror, the wheel does the solving | `or-tools` skill |
+| [diskguard](https://github.com/shreejitverma/diskguard) | Frees and keeps free the disk of an agent-heavy Mac: agent worktrees, build artifacts, caches, verified archiving to Drive | `diskguard` |
+| [ismet](https://github.com/shreejitverma/ismet) | Typed async market data, trading calendars, and a safety-first order path | `ismet` |
 
 ### How it is integrated on this machine
 
-The design has six layers, and each one is owned by exactly one mechanism.
+The design has seven layers, and each one is owned by exactly one mechanism.
 
 **1. Forks under `~/github`.**
 Every tool is cloned from my fork with the parent repo as `upstream`:
@@ -282,6 +288,11 @@ Node tools are built with `pnpm` and put on `PATH` with `npm link`, so the linke
 - `chrome-devtools-axi`, `gh-axi`, `gnhf`, `lavish-axi`, `quota-axi`, `tasks-axi`
 - `x-axi` from `~/github/x-axi`, which is not a fork; sign in once with `x-axi login` in your own terminal, as `x-axi setup` describes
 
+Python tools are uv tools installed from their clones, both the owner's own repos and pulled from `origin` by the daily sync:
+
+- `diskguard` (`uv tool install --reinstall .`, reinstalled after each pull, since its launchd sweeps run the installed copy)
+- `ismet` (`uv tool install --reinstall --editable .`, so a pull is live at once)
+
 `firstmate` is pure shell and is entered through the `firstmate` function in `files/zsh/ic-workflow.zsh`.
 `axi` ships no daily-use binary; it contributes its skill and SDK source.
 `wheelhouse` runs entirely on GitHub Actions inside the fork; nothing is built locally.
@@ -297,6 +308,7 @@ Skills live in the clones and are symlinked twice, so every agent runtime sees t
 
 A skill's name does not have to match its repo: `lavish` comes from `lavish-axi`, `stow` (sweep a session for durable knowledge before a context reset) comes from `firstmate`, `axi` lives under `.agents/skills` inside its repo, and `archify` keeps its package at `archify/` in its repo rather than under `skills/`.
 `archify` updates only through the fork sync, never `npx skills add` or `update`, which would write a real copy where the link belongs; `nix/home/common.nix` sets `ARCHIFY_UPDATE_CHECK_DISABLED=1` so the skill stops offering that update path.
+`diagram-design` links from `skills/diagram-design` in its clone; brand profiles belong in `~/.diagram-design/profiles/`, never in the clone's `references/style-guide.md`, because any edit in the clone stops its fast-forward sync.
 Skills owned by this repo rather than a tool fork live in `files/skills/`, and every directory there with a `SKILL.md` is linked and checked automatically, so adding one needs no list edit:
 
 - `ship` encodes the end-to-end quality loop below as an invocable skill.
@@ -304,8 +316,11 @@ Skills owned by this repo rather than a tool fork live in `files/skills/`, and e
 - `mle-workflow`, `data-backfill`, and `decision-ledger` cover research, ML, and data pipelines: point-in-time correctness, provable backfills, and experiment ledgers that survive selection bias.
 - `loop-design-check` reviews autonomous agent loops (overnight `gnhf` runs, green-keepers) before they run unattended, and `learn-eval` promotes a recurring lesson into a new skill behind a quality gate, complementing `stow`, which saves notes but never writes skills.
 - `runner-up` teaches agents to read the self-hosted GitHub Actions runner coordinator (status, usage, check-config), write `runs-on` lines for its pools, size pools from readings, and borrow a fresh macOS VM, and to report plainly when no setup exists instead of creating one unasked.
+- `diskguard` teaches the disk-space tool by risk: status, report, and worktree verdicts freely; sweeps and archives only on request and after a dry run.
+- `ismet` covers quotes, bars, and venue calendars through the owner's market interface, and keeps agents off the order path, the kill switch, and live venues unless asked.
+- `or-tools` routes optimization problems to the right OR-Tools solver through the `ortools` wheel, with the fleet clone as a local docs and examples mirror.
 
-The eleven other than `ship` and `runner-up` are adapted from [ECC](https://github.com/affaan-m/ecc) under the MIT License; `files/skills/THIRD_PARTY_NOTICES.md` maps each to its source.
+The eleven other than `ship`, `runner-up`, `diskguard`, `ismet`, and `or-tools` are adapted from [ECC](https://github.com/affaan-m/ecc) under the MIT License; `files/skills/THIRD_PARTY_NOTICES.md` maps each to its source.
 
 **4. Daily sync.**
 `files/bin/sync-forks` reads the fleet manifest (`~/github/.fleet/manifest.yaml`, the single source of truth for the repo list, maintained outside this repo), re-asserts commit identity, and fast-forwards each `sync: true` fork's default branch from upstream; `sync: false` forks are only fetched and measured.
@@ -369,6 +384,23 @@ The personal layer itself is version controlled in a **private** repo, `~/github
 Edits made through the symlinks land in the repo; commit and push there as usual.
 `files/bin/ic-link` is the idempotent script that creates this entire farm (skills, mirrors, instruction chain, personal layer), and `ic-doctor` verifies it.
 
+**7. MCP servers.**
+`files/bin/ic-mcp` registers the toolchain's MCP servers in every installed agent tool (Claude Code, Codex, Grok Build, Gemini, and Antigravity's `agy`), and `ic-link` runs it as its last step:
+
+| Server | Launches | Needs |
+|---|---|---|
+| `colibri` | `python3 ~/github/colibri/c/coli mcp` | the clone and Python 3.10+; models are downloaded only through its `install` tool, on request |
+| `diagram-design` | `python3 ~/github/diagram-design/skills/diagram-design/scripts/mcp_server.py` | the clone and Python 3.9+ |
+| `gods-eye-view` | `node ~/github/gods-eye-view/server/mcp/stdio.js --api-base http://localhost:4173` | the clone's `node_modules`, and the app running (`npm run dev`) for its tools to answer |
+
+Each tool owns its config file, so registration goes through that tool's own `mcp add`, with commands recorded as absolute paths because clients start servers without the shell profile.
+A server already recorded with the same command and arguments is left alone, so a re-run writes nothing; one disabled in a tool stays disabled; servers outside the table (such as `x-axi`) are never touched; and a server whose clone or dependencies are missing is skipped with a warning rather than registered half-built.
+Each Python server runs under the first interpreter on PATH that meets its minimum, trying `python3` and then versioned names newest first, so a stock macOS `/usr/bin/python3` (3.9) never records a colibri that cannot start.
+Reading the Codex and Grok TOML configs needs Python 3.11+ (`tomllib`); without one, those two are reported as a FAIL naming that requirement and left untouched, and with no working `python3` at all the run is a single FAIL that registers nothing.
+Every activation provides that interpreter: a Home Manager step in `nix/home/common.nix` runs the declared `uv python install 3.13`, which links `~/.local/bin/python3.13` (first on the `ic-mcp` PATH) without changing what `python3` means in a shell, is a no-op once installed, and only warns when offline.
+Every skip or failure caused by a missing interpreter names the same fix: `uv python install 3.13`, or a rebuild.
+`ic-mcp --check` is the read-only form, and `ic-doctor` runs it.
+
 ### Complete software inventory
 
 Every piece of software on this system belongs to exactly one owner.
@@ -380,6 +412,7 @@ This is the full map; if something is installed and not listed here, it is unman
 | Bootstrap | `setup/install.sh` -> `setup/mac.sh` | Determinate Nix, Homebrew, nvm + Node LTS (fallback; the primary Node is Homebrew's) |
 | System config | `nix/host.nix` | `starship`; brew formulas `autoconf`, `herdr`, and the C++ toolchain `cmake`, `ninja`, `ccache`, `llvm` (keg-only); casks `wezterm`, `amethyst`, `opensuperwhisper`; macOS defaults (incl. OpenSuperWhisper Cmd+` record hotkey) |
 | User packages | `nix/home/common.nix` `home.packages` | `git curl wget jq fd fastfetch ripgrep killall lazygit tree bun rustup zip unzip just dust duf procs sd btop tokei tealdeer uv ruff difftastic` |
+| Managed Python | `nix/home/common.nix` `home.activation.uvPython` | CPython 3.13 through `uv python install 3.13`, linked as `~/.local/bin/python3.13` only (no `--default`), for `ic-mcp`'s config reader and Python MCP servers |
 | User programs | `nix/home/common.nix` `programs.*` | `git`+`delta`, `starship`, `bat`, `fzf`, `zoxide`, `atuin`, `direnv`, `zsh`, `eza` |
 | C++ lint tools | `nix/home/darwin.nix` `home.file` | links to Homebrew LLVM's `clang-format`, `clang-tidy`, `run-clang-tidy`, `clang-apply-replacements`, `git-clang-format` in `~/.local/share/ic/llvm-tools`, on `PATH` without shadowing Apple `clang` |
 | Desktop layer | `nix/home/desktop.nix` | fonts (Hack Nerd Font, Roboto, Noto, Font Awesome) and the linked WezTerm and herdr configs |
@@ -569,7 +602,7 @@ npx skills add <owner>/<repo> --skill <name> -g   # -g = all projects (~/.claude
 ic-doctor
 ```
 
-`ic-doctor` (in `files/bin`, already on `PATH`) is a read-only check with seven sections: this checkout's path against the `dotfilesDir` declared in the entry module for the detected platform, plus the app-config symlinks and shell hook that path feeds; every fork's clone, remotes, branch, and cleanliness; every binary's presence and `--version`, plus on macOS the linked C++ lint tools (a warning, since only C++ work needs them); every skill symlink in both directories; the daily sync schedule (launchd agent on macOS, systemd user timer on Linux) and its last log line; `gh` plus quota-axi auth; and the cross-tool default chain (`~/AGENTS.md` and the tool-neutral manual behind it, codex `AGENTS.md` and skills, Grok's separate `AGENTS.md`, skills, and agent definitions, plus the `grok` binary resolving to `~/.local/bin/grok` with no second copy on `PATH`, Gemini's `~/.gemini/AGENTS.md` with the `context.fileName` entry that loads it, and Muse's native `AGENTS.md`).
+`ic-doctor` (in `files/bin`, already on `PATH`) is a read-only check with seven sections: this checkout's path against the `dotfilesDir` declared in the entry module for the detected platform, plus the app-config symlinks and shell hook that path feeds; every fork's clone, remotes, branch, and cleanliness; every binary's presence and `--version`, plus on macOS the linked C++ lint tools (a warning, since only C++ work needs them); every skill symlink in both directories; the daily sync schedule (launchd agent on macOS, systemd user timer on Linux) and its last log line; `gh` plus quota-axi auth; and the cross-tool default chain (`~/AGENTS.md` and the tool-neutral manual behind it, codex `AGENTS.md` and skills, Grok's separate `AGENTS.md`, skills, and agent definitions, plus the `grok` binary resolving to `~/.local/bin/grok` with no second copy on `PATH`, Gemini's `~/.gemini/AGENTS.md` with the `context.fileName` entry that loads it, and Muse's native `AGENTS.md`), ending with `ic-mcp --check` for every MCP server registered in every installed agent tool.
 A `~/.grok/AGENTS.md` or `~/.gemini/AGENTS.md` that points anywhere other than its own tool's manual is a FAIL naming the actual target, reported whether or not that manual or the agents repo exists, because one tool silently loading another tool's operating manual is the fault this layer exists to prevent.
 A `~/AGENTS.md` still resolving to `~/.claude/CLAUDE.md` while the neutral build exists is the same FAIL; that target is only `ok` when the agents repo is absent, since there is then no neutral manual to point at.
 Agent definitions are optional: an agents repo with no `grok/agents/*.md` is only a warning, while a definition that exists but is not linked is a FAIL.
@@ -582,7 +615,7 @@ A healthy system ends with `ic-doctor: all checks passed`.
 
 ### Maintenance: adding a new tool to the rotation
 
-The checklist when adopting the next tool, so it inherits all five layers:
+The checklist when adopting the next tool, so it inherits every layer above:
 
 1. Fork, clone, and set the `upstream` remote (Step 2 pattern).
 2. Build and put it on `PATH`: `pnpm install --frozen-lockfile && pnpm run build && npm link` for Node tools, or `make build && install -m755 <bin> ~/go/bin/<bin>` for Go tools.
@@ -590,7 +623,7 @@ The checklist when adopting the next tool, so it inherits all five layers:
 4. Add the repo to the fleet manifest (`~/github/.fleet/manifest.yaml`), with its default branch and install command, so the daily sync picks it up.
    Follow "Add a repo to the fleet" in `~/github/.fleet/README.md` to the end: a `sync: true` fork must also be added to the `FLEET_SYNC_TOKEN` token's repository list, or every server-side run fails with HTTP 403.
 5. Add it to the `FORKS`, `BINARIES`, and `SKILLS` lists in `files/bin/ic-doctor`, and its skill to the matching `SKILLS` list in `tests/ic_doctor_test.sh`.
-6. Optionally add a short alias in `files/zsh/ic-workflow.zsh`.
+6. Optionally add a short alias in `files/zsh/ic-workflow.zsh`, and, if it ships an MCP server, a `SERVERS` entry and `spec` case in `files/bin/ic-mcp`.
 7. Run `syncforks-dry` and `ic-doctor` to confirm, then commit the dotfiles change.
 
 A skill owned by this repo needs none of the list edits above: add `files/skills/<name>/SKILL.md` (the `learn-eval` skill does this behind its quality gate), run `ic-link`, confirm with `ic-doctor`, and ship through `no-mistakes`.
