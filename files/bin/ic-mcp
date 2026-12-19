@@ -1,0 +1,182 @@
+#!/usr/bin/env bash
+# ic-mcp: register the toolchain's MCP servers with every installed agent tool.
+#
+# One table (spec below) names each server and how to launch it from its fleet
+# clone. For every agent CLI found on PATH (claude, codex, grok, gemini, agy),
+# a server is added through that tool's own `mcp add`, because each tool owns
+# its config file. A server whose recorded command and arguments already match
+# is left alone, so a re-run writes nothing. A server whose clone, runtime, or
+# dependencies are missing is skipped, never registered half-built.
+# Servers outside the table (x-axi, agent-memory, a tool's own plugins) are
+# never touched, and a server disabled in a tool stays disabled.
+#
+#   ic-mcp           register what is missing or stale
+#   ic-mcp --check   read-only: one ok/warn/FAIL line per server and tool;
+#                    exits 1 when a registration is missing or stale
+#
+# Commands are recorded as absolute paths, because MCP clients start servers
+# without the user's shell profile.
+set -uo pipefail
+
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=../../setup/lib/platform.sh
+. "$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" && cd ../.. && pwd)/setup/lib/platform.sh"
+
+PATH="$(ic_default_path)"
+export PATH
+
+GH_ROOT="$HOME/github"
+SERVERS="colibri diagram-design gods-eye-view"
+TOOLS="claude codex grok gemini agy"
+
+CHECK=0
+case "${1:-}" in
+  "") ;;
+  --check) CHECK=1 ;;
+  *) echo "usage: ic-mcp [--check]" >&2; exit 2 ;;
+esac
+
+ok()   { printf '  ok    %s\n' "$*"; }
+warn() { printf '  warn  %s\n' "$*"; }
+bad()  { printf '  FAIL  %s\n' "$*"; status=1; }
+status=0
+
+# spec <server>: sets SPEC to the launch command and arguments, or prints why
+# the server cannot run here and returns 1.
+spec() {
+  SPEC=()
+  local py node f
+  case "$1" in
+    colibri)
+      # Local MoE inference: hardware check, model recommendation, install,
+      # start, stop, status. Standard library Python only.
+      f="$GH_ROOT/colibri/c/coli"
+      [ -f "$f" ] || { echo "no clone at ~/github/colibri"; return 1; }
+      py=$(command -v python3) || { echo "python3 not on PATH"; return 1; }
+      SPEC=("$py" "$f" mcp)
+      ;;
+    diagram-design)
+      # Check, render, and export an existing diagram file.
+      f="$GH_ROOT/diagram-design/skills/diagram-design/scripts/mcp_server.py"
+      [ -f "$f" ] || { echo "no clone at ~/github/diagram-design"; return 1; }
+      py=$(command -v python3) || { echo "python3 not on PATH"; return 1; }
+      SPEC=("$py" "$f")
+      ;;
+    gods-eye-view)
+      # Live world data (aircraft, vessels, satellites, quakes, ...) read from
+      # the app, which must be running for its tools to answer.
+      f="$GH_ROOT/gods-eye-view/server/mcp/stdio.js"
+      [ -f "$f" ] || { echo "no clone at ~/github/gods-eye-view"; return 1; }
+      [ -d "$GH_ROOT/gods-eye-view/node_modules" ] \
+        || { echo "dependencies not installed (run: cd ~/github/gods-eye-view && npm ci)"; return 1; }
+      node=$(command -v node) || { echo "node not on PATH"; return 1; }
+      SPEC=("$node" "$f" --api-base http://localhost:4173)
+      ;;
+    *) echo "unknown server"; return 1 ;;
+  esac
+}
+
+# recorded <tool> <server>: what the tool's own config holds for the server,
+# read without running the tool: "absent", "unreadable", or
+# "present|disabled <json [command, args...]>".
+recorded() {
+  python3 - "$1" "$2" <<'PY'
+import json, os, sys
+
+tool, name = sys.argv[1], sys.argv[2]
+home = os.path.expanduser("~")
+codex_home = os.environ.get("CODEX_HOME") or os.path.join(home, ".codex")
+path = {
+    "claude": os.path.join(home, ".claude.json"),
+    "codex": os.path.join(codex_home, "config.toml"),
+    "grok": os.path.join(home, ".grok", "config.toml"),
+    "gemini": os.path.join(home, ".gemini", "settings.json"),
+    "agy": os.path.join(home, ".gemini", "config", "mcp_config.json"),
+}[tool]
+try:
+    if path.endswith(".toml"):
+        import tomllib
+        with open(path, "rb") as f:
+            servers = tomllib.load(f).get("mcp_servers") or {}
+    else:
+        with open(path, encoding="utf-8") as f:
+            servers = json.load(f).get("mcpServers") or {}
+except FileNotFoundError:
+    print("absent")
+    sys.exit(0)
+except Exception:
+    print("unreadable")
+    sys.exit(0)
+entry = servers.get(name)
+if not isinstance(entry, dict):
+    print("absent")
+    sys.exit(0)
+disabled = entry.get("disabled") is True or entry.get("enabled") is False
+print(("disabled " if disabled else "present ") + json.dumps([entry.get("command")] + list(entry.get("args") or [])))
+PY
+}
+
+as_json() { python3 -c 'import json, sys; print(json.dumps(sys.argv[1:]))' "$@"; }
+
+# register <tool> <bin> <server> <state>: one add through the tool's own CLI.
+# Claude refuses to add a name it already has, so a stale entry is removed
+# first; the other four update in place.
+register() {
+  local tool="$1" bin="$2" name="$3" state="$4"
+  case "$tool" in
+    claude)
+      if [ "$state" != "absent" ]; then
+        "$bin" mcp remove -s user "$name" </dev/null >/dev/null 2>&1 || true
+      fi
+      "$bin" mcp add -s user "$name" -- "${SPEC[@]}" </dev/null ;;
+    codex)  "$bin" mcp add "$name" -- "${SPEC[@]}" </dev/null ;;
+    grok)   "$bin" mcp add -s user "$name" -- "${SPEC[@]}" </dev/null ;;
+    gemini) "$bin" mcp add -s user "$name" "${SPEC[0]}" -- "${SPEC[@]:1}" </dev/null ;;
+    agy)    "$bin" mcp add "$name" -- "${SPEC[@]}" </dev/null ;;
+  esac
+}
+
+for name in $SERVERS; do
+  if ! why=$(spec "$name"); then
+    # A missing clone is a fleet matter that ic-doctor reports elsewhere;
+    # registering would only record a command that cannot start.
+    [ "$CHECK" -eq 1 ] && warn "$name: not registered, $why"
+    continue
+  fi
+  spec "$name" >/dev/null
+  want=$(as_json "${SPEC[@]}")
+  for tool in $TOOLS; do
+    bin=$(command -v "$tool" 2>/dev/null) || continue
+    state=$(recorded "$tool" "$name")
+    case "$state" in
+      "present $want")
+        [ "$CHECK" -eq 1 ] && ok "$name: $tool"
+        continue ;;
+      disabled\ *)
+        [ "$CHECK" -eq 1 ] && warn "$name: disabled in $tool (left as is)"
+        continue ;;
+      unreadable)
+        bad "$name: $tool config unreadable, not touched"
+        continue ;;
+    esac
+    if [ "$CHECK" -eq 1 ]; then
+      if [ "$state" = "absent" ]; then
+        bad "$name: not registered in $tool (run: ic-mcp)"
+      else
+        bad "$name: stale in $tool (run: ic-mcp)"
+      fi
+      continue
+    fi
+    if ! register "$tool" "$bin" "$name" "$state" >/dev/null 2>&1; then
+      bad "$name: $tool mcp add failed"
+      continue
+    fi
+    if [ "$(recorded "$tool" "$name")" = "present $want" ]; then
+      echo "ic-mcp: registered $name in $tool"
+    else
+      bad "$name: $tool mcp add ran but its config does not show it"
+    fi
+  done
+done
+
+exit "$status"

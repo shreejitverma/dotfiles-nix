@@ -5,6 +5,7 @@ bash tests/mac_setup_test.sh        # setup/mac.sh, stubbed
 bash tests/install_dispatch_test.sh # setup/install.sh detection and dispatch, stubbed
 bash tests/sync_forks_test.sh       # files/bin/sync-forks, sandboxed git fixtures
 bash tests/ic_link_test.sh          # files/bin/ic-link per-tool manual wiring, sandboxed HOME
+bash tests/ic_mcp_test.sh           # files/bin/ic-mcp MCP registration, stub agent CLIs
 bash tests/ic_doctor_test.sh        # files/bin/ic-doctor lint-tool, auth, and cross-tool checks (sections 3, 6, and 7), sandboxed HOME
 bash tests/ic_workflow_listing_test.sh # files/zsh/ic-workflow.zsh listing commands off a terminal, stub eza
 bash tests/linux_e2e_docker.sh      # real Linux and WSL install in a container
@@ -121,6 +122,14 @@ It covers:
 - every skill under `files/skills` in the invoking checkout, which must link into the declared `dotfilesDir` (not the invoking tree) and be mirrored for Claude and Grok; the list comes from `setup/lib/skills.sh`, the same helper `ic-link` uses, so the scenario needs no edit when a skill is added
 - a real directory where a skill link belongs (as `npx skills` leaves one), which `ic-link` must warn about and leave untouched rather than creating a link inside it
 - Claude subagents and rules in the agents repo, each linked one file at a time into `~/.claude/agents` and `~/.claude/rules`, keeping a subagent Claude itself wrote there, and never replacing a hand-written rule file with a link
+
+## ic_mcp_test.sh
+
+Runs the real `files/bin/ic-mcp` against fake `$HOME` directories.
+The five agent CLIs (`claude`, `codex`, `grok`, `gemini`, `agy`) are one stub planted in the sandbox's `~/.local/bin`, which `ic_default_path` puts first, together with a fixed `node`.
+The stub parses each tool's real `mcp add` and `mcp remove` syntax, writes the config file and format that tool really writes (JSON in `~/.claude.json`, `~/.gemini/settings.json`, and `~/.gemini/config/mcp_config.json`; TOML in `~/.codex/config.toml` and `~/.grok/config.toml`), refuses to re-add an existing name the way Claude does, and logs every call, so each assertion reads the resulting configuration rather than the script.
+
+It covers: a first run registering all three servers in all five tools with absolute commands and the server's own flags passed through, while a hand-added server is left untouched; a second run and `--check` calling no tool CLI at all; a stale entry failing `--check` and being repaired, with Claude's entry removed before it is re-added; a server disabled in a tool staying disabled and reading as a warning; a server without its clone or `node_modules` never being registered and a tool that is not installed being skipped, each a warning rather than a failure; an unreadable config file failing the run and being left byte-for-byte; and an unknown argument exiting 2.
 
 ## ic_doctor_test.sh
 

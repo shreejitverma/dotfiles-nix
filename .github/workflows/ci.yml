@@ -52,6 +52,9 @@ jobs:
       - name: ic-link wiring
         run: bash tests/ic_link_test.sh
 
+      - name: ic-mcp registration
+        run: bash tests/ic_mcp_test.sh
+
       - name: ic-doctor health checks
         run: bash tests/ic_doctor_test.sh
 
