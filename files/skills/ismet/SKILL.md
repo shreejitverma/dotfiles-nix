@@ -46,6 +46,6 @@ Dataframes need the `pandas` or `polars` extra; without it `to_pandas()` raises 
 
 ## 3. Calendar horizon
 
-`ismet doctor` warns when a venue's bundled calendar data ends soon.
-XNSE, XBOM, XSHG, XSHE, and XSES data ends on 2026-12-31: after that, sessions for those venues are not known until a release extends them or a venue is extended from the exchange's holiday circular with `extended_through` (`docs/OPERATIONS.md`).
-Never treat a date past a venue's horizon as an ordinary trading day; say the calendar does not cover it.
+Every venue's bundled data ends somewhere, and some end within weeks: `ismet doctor` warns 90 days ahead, and `ismet calendar VENUE` (its `data_covers` line) or a calendar's `last_date` gives the exact end.
+Read it from the installed ismet rather than from memory, because releases move it (a release can bundle an exchange's newly published holiday list, and `ismet/calendars/data/extensions.json` holds those).
+Past a venue's end, sessions are not known until a release extends it or it is extended from the exchange's holiday circular with `extended_through` (`docs/OPERATIONS.md`): never treat such a date as an ordinary trading day, and say the calendar does not cover it.
