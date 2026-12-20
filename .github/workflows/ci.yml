@@ -61,6 +61,9 @@ jobs:
       - name: zsh listing commands off a terminal
         run: bash tests/ic_workflow_listing_test.sh
 
+      - name: claude and grok Keychain wrappers
+        run: bash tests/ic_typesafe_wrapper_test.sh
+
       - name: install dispatch and platform detection
         run: bash tests/install_dispatch_test.sh
 

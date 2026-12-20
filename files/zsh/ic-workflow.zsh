@@ -90,7 +90,11 @@ if command -v eza >/dev/null; then
   # and `ls` itself defers to the system ls there, where plain output is what
   # callers parse anyway. Deciding whether a path was given means skipping
   # option values; the option table mirrors `eza --help` for eza 0.23.
-  _ic_eza() {
+  # The helper's name deliberately has no leading underscore: Claude Code replays
+  # the user's aliases and functions into its own shells from a snapshot that
+  # drops names starting with a single underscore, which left every listing
+  # alias below calling a function that did not exist there.
+  ic_eza() {
     [[ -t 0 ]] && { command eza "$@"; return; }
     local -i i=1
     local arg cluster
@@ -119,18 +123,18 @@ if command -v eza >/dev/null; then
   }
   unalias ls l ll la lA lt ltt lr ld 2>/dev/null
   function ls {
-    if [[ -t 0 ]]; then _ic_eza --group-directories-first --icons=auto "$@"
+    if [[ -t 0 ]]; then ic_eza --group-directories-first --icons=auto "$@"
     else command ls "$@"
     fi
   }
-  alias l='_ic_eza -lbF --group-directories-first --icons=auto'
-  alias ll='_ic_eza -lbGF --git --group-directories-first --icons=auto'
-  alias la='_ic_eza -labGF --git --group-directories-first --icons=auto'
-  alias lA='_ic_eza -labhHigUmuSa --time-style=long-iso --git --color-scale --group-directories-first --icons=auto'
-  alias lt='_ic_eza --tree --level=2 --group-directories-first --icons=auto'
-  alias ltt='_ic_eza --tree --level=3 --group-directories-first --icons=auto'
-  alias lr='_ic_eza -lbF --group-directories-first --icons=auto --sort=modified'
-  alias ld='_ic_eza -lbDF --group-directories-first --icons=auto'   # directories only
+  alias l='ic_eza -lbF --group-directories-first --icons=auto'
+  alias ll='ic_eza -lbGF --git --group-directories-first --icons=auto'
+  alias la='ic_eza -labGF --git --group-directories-first --icons=auto'
+  alias lA='ic_eza -labhHigUmuSa --time-style=long-iso --git --color-scale --group-directories-first --icons=auto'
+  alias lt='ic_eza --tree --level=2 --group-directories-first --icons=auto'
+  alias ltt='ic_eza --tree --level=3 --group-directories-first --icons=auto'
+  alias lr='ic_eza -lbF --group-directories-first --icons=auto --sort=modified'
+  alias ld='ic_eza -lbDF --group-directories-first --icons=auto'   # directories only
 else
   alias ll='ls -lhF'
   alias la='ls -lahF'
@@ -535,18 +539,29 @@ alias fm='firstmate'
 # bypass these functions, so the first mate `fm` starts and every unattended
 # agent run get no key. Store or rotate it once with:
 #   security add-generic-password -U -a "$USER" -s typesafe-api-key -w
+# Each wrapper is self-contained on purpose. Claude Code replays the user's
+# functions into its own shells from a snapshot that drops names starting with
+# a single underscore, so a wrapper calling a shared `_helper` became "command
+# not found" for every `claude` and `grok` an agent ran there.
 if [ "$IC_PLATFORM" = darwin ]; then
-  _ic_with_typesafe_key() {
+  claude() {
     local key
     key=$(security find-generic-password -a "$USER" -s typesafe-api-key -w 2>/dev/null)
     if [ -n "$key" ]; then
-      TYPESAFE_API_KEY=$key command "$@"
+      TYPESAFE_API_KEY=$key command claude "$@"
     else
-      command "$@"
+      command claude "$@"
     fi
   }
-  claude() { _ic_with_typesafe_key claude "$@"; }
-  grok() { _ic_with_typesafe_key grok "$@"; }
+  grok() {
+    local key
+    key=$(security find-generic-password -a "$USER" -s typesafe-api-key -w 2>/dev/null)
+    if [ -n "$key" ]; then
+      TYPESAFE_API_KEY=$key command grok "$@"
+    else
+      command grok "$@"
+    fi
+  }
 fi
 
 # =============================================================================

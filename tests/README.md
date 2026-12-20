@@ -8,13 +8,14 @@ bash tests/ic_link_test.sh          # files/bin/ic-link per-tool manual wiring, 
 bash tests/ic_mcp_test.sh           # files/bin/ic-mcp MCP registration, stub agent CLIs
 bash tests/ic_doctor_test.sh        # files/bin/ic-doctor lint-tool, auth, and cross-tool checks (sections 3, 6, and 7), sandboxed HOME
 bash tests/ic_workflow_listing_test.sh # files/zsh/ic-workflow.zsh listing commands off a terminal, stub eza
+bash tests/ic_typesafe_wrapper_test.sh # files/zsh/ic-workflow.zsh claude and grok Keychain wrappers, stub security
 bash tests/linux_e2e_docker.sh      # real Linux and WSL install in a container
 ```
 
 All but the last never install anything and run anywhere.
 `.github/workflows/ci.yml` runs every suite except `linux_e2e_docker.sh` on macOS for each pull request and each push to `main`, alongside shellcheck at warning level over every bash script in the repo.
 `linux_e2e_docker.sh` needs Docker and skips itself when Docker is unavailable.
-All eight honour `DEBUG_KEEP_SANDBOX=1`, which leaves the scratch directory each one works in (per scenario, for `mac_setup_test.sh`) on disk for inspection after a failing run instead of removing it on exit.
+All nine honour `DEBUG_KEEP_SANDBOX=1`, which leaves the scratch directory each one works in (per scenario, for `mac_setup_test.sh`) on disk for inspection after a failing run instead of removing it on exit.
 
 `mac_setup_test.sh` is a regression test for `setup/mac.sh`.
 It never runs the script against the real machine, since that script installs Nix and activates a real `nix-darwin` system.
@@ -180,6 +181,22 @@ It covers:
 - on macOS, the C++ lint tools in `~/.local/share/ic/llvm-tools`: `ok` when all three links resolve; one warning (never a FAIL) naming each missing or dangling tool and the `brew install llvm` then `rebuild` remedy. Off macOS the check is absent, since nothing links those tools there
 - a stub `bin/build-manuals` in the agents repo that exits non-zero with a size-ceiling warning followed by its real stale-manual message: FAIL quoting the stale-manual line, not the first line; exiting zero: `ok`
 
+## ic_typesafe_wrapper_test.sh
+
+Covers the macOS `claude` and `grok` wrappers in `files/zsh/ic-workflow.zsh`, which hand the login Keychain's TypeSafe key to that one command as `TYPESAFE_API_KEY`.
+Claude Code replays the user's shell functions into its own shells from a snapshot that keeps the wrappers but drops functions whose names start with a single underscore.
+A wrapper that delegated to a shared `_ic_with_typesafe_key` therefore failed there with `command not found`, so every `claude` and `grok` an agent ran from Claude Code broke.
+The suite takes each wrapper's definition with `typeset -f` after sourcing the real file, and replays it alone into a fresh `zsh -f` under `env -i`, so no other function and no key from the outer environment can stand in for the wrapper's own work.
+`security`, `claude`, and `grok` are stubs on `PATH`; the `security` stub answers only the exact Keychain lookup the wrappers must make.
+
+It covers, for each of `claude` and `grok`:
+
+- the stored key reaching that command
+- the command running without the variable when the Keychain has no key
+- arguments, including one with a space, passing through unchanged, and the key never being left set in the calling shell
+
+It skips itself off macOS, where the wrappers are not defined.
+
 ## ic_workflow_listing_test.sh
 
 Sources the real `files/zsh/ic-workflow.zsh` into a non-interactive `zsh -f` with stdin redirected, which is how agents, pipes, and scripts run it.
@@ -190,7 +207,8 @@ It covers:
 
 - `ls` resolving to the workflow function, and a bare `ls` off a terminal listing the directory through the system `ls`
 - bare `ll` and `lt` handing eza an explicit `.`, and an explicit path passing through without an extra one
-- option values given as a separate argument or inside a short-option cluster (`lt -L 3`, `lt -L3`, `ll --sort size`, `ll -s modified`, `ll -I '*.o'`, `ll --color always`) not counting as paths, so eza still gets `.`; the stub skips values using the same eza 0.23 option table as `_ic_eza`
+- option values given as a separate argument or inside a short-option cluster (`lt -L 3`, `lt -L3`, `ll --sort size`, `ll -s modified`, `ll -I '*.o'`, `ll --color always`) not counting as paths, so eza still gets `.`; the stub skips values using the same eza 0.23 option table as `ic_eza`
 - a dash-prefixed path after `--` (`ll -- -file`) passing through without an extra `.`
+- bare `ll` and `lt` still handing eza `.` after every alias and every function except those named with a single leading underscore is dumped from the sourced file and replayed into an empty `zsh -f` under `env -i`, which is what Claude Code's shell snapshot keeps; a listing helper named `_ic_eza` fails this with `command not found`
 - `ll` with an open, silent FIFO on stdin returning immediately instead of blocking, timed on the command alone so the FIFO's writer cannot mask a hang
 
