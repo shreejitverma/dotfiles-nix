@@ -535,18 +535,29 @@ alias fm='firstmate'
 # bypass these functions, so the first mate `fm` starts and every unattended
 # agent run get no key. Store or rotate it once with:
 #   security add-generic-password -U -a "$USER" -s typesafe-api-key -w
+# Each wrapper is self-contained on purpose. Claude Code replays the user's
+# functions into its own shells from a snapshot that drops names starting with
+# a single underscore, so a wrapper calling a shared `_helper` became "command
+# not found" for every `claude` and `grok` an agent ran there.
 if [ "$IC_PLATFORM" = darwin ]; then
-  _ic_with_typesafe_key() {
+  claude() {
     local key
     key=$(security find-generic-password -a "$USER" -s typesafe-api-key -w 2>/dev/null)
     if [ -n "$key" ]; then
-      TYPESAFE_API_KEY=$key command "$@"
+      TYPESAFE_API_KEY=$key command claude "$@"
     else
-      command "$@"
+      command claude "$@"
     fi
   }
-  claude() { _ic_with_typesafe_key claude "$@"; }
-  grok() { _ic_with_typesafe_key grok "$@"; }
+  grok() {
+    local key
+    key=$(security find-generic-password -a "$USER" -s typesafe-api-key -w 2>/dev/null)
+    if [ -n "$key" ]; then
+      TYPESAFE_API_KEY=$key command grok "$@"
+    else
+      command grok "$@"
+    fi
+  }
 fi
 
 # =============================================================================

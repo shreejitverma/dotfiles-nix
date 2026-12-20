@@ -64,6 +64,7 @@ bash tests/ic_link_test.sh          # files/bin/ic-link per-tool manual wiring, 
 bash tests/ic_mcp_test.sh           # files/bin/ic-mcp MCP registration, stub agent CLIs
 bash tests/ic_doctor_test.sh        # files/bin/ic-doctor lint-tool, auth, and cross-tool checks (sections 3, 6, and 7), sandboxed HOME
 bash tests/ic_workflow_listing_test.sh # files/zsh/ic-workflow.zsh listing commands off a terminal, stub eza
+bash tests/ic_typesafe_wrapper_test.sh # files/zsh/ic-workflow.zsh claude and grok Keychain wrappers, stub security
 bash tests/linux_e2e_docker.sh      # real Linux and WSL install in a container
 ```
 
