@@ -11,6 +11,8 @@
 #   - give every eza listing command an explicit `.` when called without a path,
 #     and pass a path through untouched when one is given
 #   - never block when stdin is an open pipe
+#   - keep the listing aliases working when replayed from a snapshot that drops
+#     single-underscore functions, as Claude Code's shell snapshot does
 #
 # eza is replaced by a stub on PATH that reproduces exactly that stdin rule, so
 # the suite needs no real eza and runs anywhere zsh does.
@@ -117,6 +119,27 @@ done
 
 out=$(run_zsh 'll -- -file' </dev/null)
 assert_eq "$out" "EZA -file" "a path after '--' is passed through without an extra '.'"
+
+# Claude Code replays the user's aliases and functions into its own shells from
+# a snapshot that drops functions whose names start with a single underscore.
+# Take that snapshot of the real file, replay it into an empty zsh, and the
+# listing aliases must still work there.
+snap="$SANDBOX/listing.snapshot.zsh"
+env -i HOME="$SANDBOX" PATH="$SANDBOX/bin:/usr/bin:/bin" zsh -f -c '
+  source "$1" >/dev/null 2>&1
+  alias -L
+  for f in ${(ko)functions}; do
+    [[ $f == _[^_]* ]] || typeset -f -- "$f"
+  done
+' zsh "$REPO_ROOT/files/zsh/ic-workflow.zsh" >"$snap"
+for cmd in ll lt; do
+  out=$(env -i HOME="$SANDBOX" PATH="$SANDBOX/bin:/usr/bin:/bin" zsh -f -c '
+    source "$1"
+    cd "$2" || exit 1
+    eval "$3"
+  ' zsh "$snap" "$SANDBOX/dir" "$cmd" </dev/null 2>&1)
+  assert_eq "$out" "EZA ." "bare $cmd replayed from a snapshot without single-underscore functions hands eza an explicit '.'"
+done
 
 # An open stdin that never delivers data or EOF: a FIFO held open by a writer
 # that just sleeps. Timing only run_zsh, not the writer, is what shows a hang.

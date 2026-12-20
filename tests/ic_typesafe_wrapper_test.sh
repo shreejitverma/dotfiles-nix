@@ -65,7 +65,9 @@ EOF
 for tool in claude grok; do
   cat >"$SANDBOX/bin/$tool" <<EOF
 #!/bin/bash
-printf '$tool key=%s args=%s\n' "\${TYPESAFE_API_KEY-unset}" "\$*"
+printf '$tool key=%s args=' "\${TYPESAFE_API_KEY-unset}"
+printf '[%s]' "\$@"
+printf '\n'
 EOF
 done
 chmod +x "$SANDBOX/bin/"*
@@ -97,13 +99,13 @@ for tool in claude grok; do
   fi
 
   out=$(STUB_KEY=k-123 replay "$snap" "$tool --version")
-  assert_eq "$out" "$tool key=k-123 args=--version" "$tool replayed alone passes the Keychain key to $tool"
+  assert_eq "$out" "$tool key=k-123 args=[--version]" "$tool replayed alone passes the Keychain key to $tool"
 
   out=$(STUB_KEY='' replay "$snap" "$tool --version")
-  assert_eq "$out" "$tool key=unset args=--version" "$tool replayed alone runs $tool without the variable when no key is stored"
+  assert_eq "$out" "$tool key=unset args=[--version]" "$tool replayed alone runs $tool without the variable when no key is stored"
 
   out=$(STUB_KEY=k-123 replay "$snap" "$tool -p 'two words' --flag; printf 'after=%s\n' \"\${TYPESAFE_API_KEY-unset}\"")
-  assert_eq "$out" "$tool key=k-123 args=-p two words --flag
+  assert_eq "$out" "$tool key=k-123 args=[-p][two words][--flag]
 after=unset" "$tool passes arguments through and leaves the key out of the calling shell"
 done
 
