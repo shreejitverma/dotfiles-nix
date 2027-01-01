@@ -426,7 +426,7 @@ This is the full map; if something is installed and not listed here, it is unman
 | Desktop layer | `nix/home/desktop.nix` | fonts (Hack Nerd Font, Roboto, Noto, Font Awesome) and the linked WezTerm and herdr configs |
 | Manual installs | `brew` or vendor apps (not declared in nix) | Google Chrome (required by chrome-devtools-axi) and OrbStack, both installed from their vendors, so Homebrew has no record to declare; the `gemini-cli` formula; the `claude-code` cask, a stale duplicate of the vendor-installed `claude` below, so remove it rather than declare it; the formulas `git`, `git-lfs`, `jq`, `curl`, and `zsh`, which the Nix layer provides; and the libraries and build dependencies `icu4c@78`, `libgit2`, `shared-mime-info`, `gobject-introspection`, and `desktop-file-utils`, which nothing calls by name |
 | npm globals | `npm install -g` | `pnpm` (build tool for all Node forks) |
-| Native installers | vendor scripts | `claude` (Claude Code, `curl -fsSL https://claude.ai/install.sh \| bash`); `grok` (xAI Grok Build, `curl -fsSL https://x.ai/cli/install.sh \| bash`, binary at `~/.local/bin/grok`) |
+| Native installers | vendor scripts | `claude` (Claude Code, `curl -fsSL https://claude.ai/install.sh \| bash`); `grok` (xAI Grok Build, `curl -fsSL https://x.ai/cli/install.sh \| bash`, binary at `~/.local/bin/grok`); `agy` (Google Antigravity CLI, `curl -fsSL https://antigravity.google/cli/install.sh \| bash`, binary at `~/.local/bin/agy`) |
 | Go builds | `sync-forks` / manual | `no-mistakes`, `treehouse`, `runner-up` into `~/go/bin` |
 | npm links | `sync-forks` / manual | `chrome-devtools-axi`, `gh-axi`, `gnhf`, `lavish-axi`, `quota-axi`, `tasks-axi`, `x-axi` via `sync-forks` (x-axi pulled from its own origin) |
 | uv tools | `sync-forks` / manual | `diskguard` and `ismet` from their clones, and `google-colab-cli` (`colab`) from PyPI, upgraded by hand |
@@ -468,8 +468,11 @@ And the AI coding tools themselves:
 ```bash
 curl -fsSL https://claude.ai/install.sh | bash   # Claude Code -> ~/.local/bin/claude
 curl -fsSL https://x.ai/cli/install.sh | bash    # Grok Build (xAI) -> ~/.local/bin/grok
+curl -fsSL https://antigravity.google/cli/install.sh | bash   # Antigravity CLI (Google) -> ~/.local/bin/agy
 brew install gemini-cli                          # Gemini CLI (Google); owns ~/.gemini, which ic-link links into
 ```
+
+The first `agy` run signs in through the browser; use the Google account that holds the AI Ultra plan.
 
 **Step 1: authenticate GitHub and create the commit-signing key.**
 
