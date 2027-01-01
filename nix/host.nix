@@ -13,7 +13,7 @@
     # source of truth, or it will remove anything not listed here.
     onActivation.cleanup = "none";
     onActivation.autoUpdate = true;
-    taps = [ ];
+    taps = [ "openai/tools" ];
     brews = [
       "autoconf"
       "herdr"
@@ -78,12 +78,95 @@
       # macOS: App Store CLI and sudoless Apple Silicon power/GPU monitor.
       "mas"
       "macmon"
+      # Runtimes and forge CLIs the forks, agents, and scripts call by name.
+      # Node stays Homebrew's: the npm-linked fleet CLIs live in its prefix.
+      "node"
+      "go"
+      "gh"
+      "python@3.13"
+      "python@3.14"
+      # Services behind this machine's own jobs: llama-server for the memory
+      # node, rclone for diskguard's archive, tart for runner-up's VMs.
+      "llama.cpp"
+      "ollama"
+      "rclone"
+      "openai/tools/tart"
+      "opencode"
+      # Git, CI, and supply-chain checks.
+      "git-filter-repo"
+      "gitleaks"
+      "jj"
+      "tig"
+      "actionlint"
+      "bats-core"
+      "cosign"
+      "syft"
+      # C++ and systems work: build tools, then the libraries the quant and
+      # HFT repos link against.
+      "bazelisk"
+      "meson"
+      "conan"
+      "vcpkg"
+      "sccache"
+      "mold"
+      "lld"
+      "lldb"
+      "ceres-solver"
+      "double-conversion"
+      "fftw"
+      "flatbuffers"
+      "folly"
+      "grpc"
+      "hdf5"
+      "lapack"
+      "nlopt"
+      "zeromq"
+      "icarus-verilog"
+      # Rust and Go test runners, and benchmarks from the shell.
+      "cargo-nextest"
+      "gotestsum"
+      "hyperfine"
+      # Databases, metrics, and Kubernetes clients.
+      "postgresql@18"
+      "mysql"
+      "redis"
+      "influxdb"
+      "grafana"
+      "prometheus"
+      "kubernetes-cli"
+      "k9s"
+      "helm"
+      "cloudflared"
+      # Shell, network, and document tools.
+      "coreutils"
+      "findutils"
+      "gawk"
+      "gnu-sed"
+      "moreutils"
+      "neovim"
+      "tree-sitter-cli"
+      "tmux"
+      "trash"
+      "watch"
+      "yq"
+      "nmap"
+      "socat"
+      "ffmpeg"
+      "pandoc"
+      "poppler"
     ];
     casks = [
       "wezterm"
       "amethyst"
       "stats"
       "alt-tab"
+      "codex"
+      "copilot-cli"
+      "tailscale-app"
+      "iterm2"
+      "utm"
+      "keka"
+      "font-jetbrains-mono-nerd-font"
     ];
   };
 
