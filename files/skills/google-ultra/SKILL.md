@@ -12,7 +12,7 @@ Pick the surface whose allowance fits the task, and read its meter before a long
 |---|---|---|---|
 | Coding, reasoning, video, audio, images, grounded search | `agy` (Antigravity CLI) | `gemini` lane, five-hour and weekly windows | `quota-axi` or `agy usage` |
 | Claude Opus 5.5 without spending Claude Max | `agy --model claude-opus-5-5-high` | `claude_gpt` lane, separate windows | `quota-axi` |
-| GPU or TPU for Python | `colab` (Colab CLI) | monthly Colab compute units | `colab usage` |
+| GPU or TPU for Python | `colab` (Colab CLI) | monthly Colab compute units | `colab --auth=adc usage` |
 | A large source collection to keep and query | Gemini Notebook | per-notebook source limits | notebook.google.com |
 | Gemini API calls from code | paid API key | monthly Google Cloud credits, once redeemed | aistudio.google.com/billing |
 
@@ -64,18 +64,31 @@ Open the cited page before relying on it: a cited URL is a pointer, not proof.
 
 ## 2. Colab GPUs and TPUs
 
-Run `colab skill` for the full operator guide that matches the installed version; these are the rules that matter here.
+Run `colab --auth=adc skill` for the full operator guide that matches the installed version; these are the rules that matter here.
+Every `colab` call needs `--auth=adc` before the subcommand, including the guide's own examples: the default is a browser login, which blocks an agent and can leave a VM running.
 
 ```sh
 colab --auth=adc usage                                 # balance before, and after
-colab --auth=adc run --gpu T4 train.py --epochs 3      # provision, run, tear down
+
+# One self-contained script whose printed output is the result: provision, run, tear down
+colab --auth=adc run --gpu T4 --timeout 1800 train.py --epochs 3
+
+# A job that reads other local files or writes files you need
+colab --auth=adc new -s job --gpu T4
+colab --auth=adc upload -s job data.csv /content/data.csv
+colab --auth=adc exec -s job -f train.py --timeout 1800
+colab --auth=adc download -s job /content/model.pt model.pt
+colab --auth=adc stop -s job
 ```
 
-- Prefer `colab run` without `--keep`: it releases the VM even when the script fails.
-  After `colab new`, always `colab stop -s <name>`, because an idle VM burns units.
-- Pass only `T4`, `L4`, `G4`, `A100`, or `H100`: an unrecognized `--gpu` value silently becomes an A100.
+- `run` sends only the one script file, and releases the VM with every file on it when the script ends, even when it fails.
+- After `new`, always finish with `colab --auth=adc stop -s <name>`, even when a step fails, because an idle VM burns units.
+- `--timeout` is the longest silence allowed, and its default of 30 seconds aborts a quiet download or epoch.
+  Put it before the script path in `run`, because everything after the path goes to the script.
+- `exec` passes no arguments to the script; use `--env KEY=VALUE` instead.
+- `--gpu` accepts only `T4`, `L4`, `G4`, `A100`, or `H100`, and rejects anything else.
 - Start with T4 or L4, and ask the user before an A100, an H100, a TPU, or any run expected to last over an hour.
-- The code and data are uploaded to a Google VM, so ask before sending private data or proprietary strategy code.
+- Everything you run or upload goes to a Google VM, so ask before sending private data or proprietary strategy code.
 - A 401 or 403 means missing login scopes; section 4 has the command.
 
 ## 3. Gemini Notebook
