@@ -154,8 +154,41 @@
       "swi-prolog"
       "rbenv"
       "pipx"
-      # Rust and Go test runners, and benchmarks from the shell.
+      # Rust. rustup (home/common.nix) owns the toolchains; files/bin/rust-setup
+      # adds their components and the few tools Homebrew does not carry.
+      # Everyday loop: watch, test, snapshot, expand macros, scaffold.
+      "bacon"
       "cargo-nextest"
+      "cargo-insta"
+      "cargo-expand"
+      "cargo-edit"
+      "cargo-generate"
+      "cargo-binstall"
+      # Supply chain and dependencies.
+      "cargo-deny"
+      "cargo-audit"
+      "cargo-auditable"
+      "cargo-outdated"
+      "cargo-udeps"
+      # Proof: coverage, mutation, fuzzing, undefined behavior, features, MSRV.
+      "cargo-llvm-cov"
+      "cargo-mutants"
+      "cargo-fuzz"
+      "cargo-careful"
+      "cargo-hack"
+      "cargo-msrv"
+      # Performance and binary inspection.
+      "cargo-flamegraph"
+      "cargo-show-asm"
+      "cargo-bloat"
+      # Release, public API, and other targets.
+      "cargo-release"
+      "cargo-public-api"
+      "git-cliff"
+      "cbindgen"
+      "cargo-zigbuild"
+      "wasm-pack"
+      # Go test runner, and benchmarks from the shell.
       "gotestsum"
       "hyperfine"
       # Databases, metrics, and Kubernetes clients.

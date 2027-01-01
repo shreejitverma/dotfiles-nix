@@ -76,6 +76,8 @@ in
     "$HOME/.local/bin"
     "${dotfilesDir}/files/bin"
     "$HOME/go/bin"
+    # cargo install and cargo binstall put their binaries here.
+    "$HOME/.cargo/bin"
   ];
 
   programs.git = {
