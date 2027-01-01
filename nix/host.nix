@@ -35,9 +35,9 @@
       "ninja"
       "ccache"
       "llvm"
-      # Dev workflow: per-repo runtimes (.nvmrc, .tool-versions,
-      # .python-version), file-watch loops, structural search and rewrite,
-      # fixup commits, and the linters the repos' configs already expect.
+      # Dev workflow: per-repo Node (mise, set up in home/darwin.nix),
+      # file-watch loops, structural search and rewrite, fixup commits, and
+      # the linters the repos' configs already expect.
       # prek is a drop-in runner for the .pre-commit-config.yaml files.
       "mise"
       "watchexec"
