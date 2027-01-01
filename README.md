@@ -429,6 +429,7 @@ This is the full map; if something is installed and not listed here, it is unman
 | Native installers | vendor scripts | `claude` (Claude Code, `curl -fsSL https://claude.ai/install.sh \| bash`); `grok` (xAI Grok Build, `curl -fsSL https://x.ai/cli/install.sh \| bash`, binary at `~/.local/bin/grok`) |
 | Go builds | `sync-forks` / manual | `no-mistakes`, `treehouse`, `runner-up` into `~/go/bin` |
 | npm links | `sync-forks` / manual | `chrome-devtools-axi`, `gh-axi`, `gnhf`, `lavish-axi`, `quota-axi`, `tasks-axi`, `x-axi` via `sync-forks` (x-axi pulled from its own origin) |
+| uv tools | `sync-forks` / manual | `diskguard` and `ismet` from their clones, and `google-colab-cli` (`colab`) from PyPI, upgraded by hand |
 | Skills installer | `npx skills` | third-party skills: `deploy-to-vercel`, `find-skills`, `vercel-*`, `web-design-guidelines`, `writing-guidelines` |
 | Symlink farm | `ic-link` | all skill, instruction-chain, and personal-layer links |
 
@@ -572,6 +573,9 @@ x-axi login --client-id YOUR_CLIENT_ID
 ```
 
 Gemini needs `AGENTS.md` added to `context.fileName` in `~/.gemini/settings.json` by hand, once; `ic-link` deliberately never writes that file (cross-tool layer above), and `ic-doctor` FAILs until the entry is there.
+
+The `google-ultra` skill needs `colab` for its Colab half (the PyPI uv tool under Binaries above), and the Google logins in section 4 of `files/skills/google-ultra/SKILL.md` for both Colab and Gemini Notebook.
+Run those logins once in your own terminal, never through an agent.
 
 wheelhouse is configured on GitHub, not locally: commit your fleet of repos to your fork, enable Actions on it, and add the secrets its README lists.
 That fleet-config commit makes the wheelhouse fork diverged, so `sync-forks` reports it and leaves it untouched rather than ever merging over it.
