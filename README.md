@@ -456,6 +456,7 @@ Then the apps and build tools the toolchain needs, which the base config does no
 ```bash
 brew install --cask google-chrome   # required by chrome-devtools-axi
 npm install -g pnpm             # build tool for all the Node forks
+rust-setup                      # Rust toolchains, components, targets, and the cargo tools Homebrew lacks
 ```
 
 And the AI coding tools themselves:

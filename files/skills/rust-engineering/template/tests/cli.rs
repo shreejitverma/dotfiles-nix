@@ -1,5 +1,7 @@
 //! Behavior of the command line: output and exit status.
 
+#![cfg(not(miri))]
+
 use std::process::{Command, Output};
 
 fn run(args: &[&str]) -> Output {

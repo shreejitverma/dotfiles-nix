@@ -28,10 +28,12 @@ PATH="$PATH:$HOME/.cargo/bin"
 failed=0
 missing() { printf 'missing  %s\n' "$*"; failed=1; }
 
-if ! command -v rustup >/dev/null 2>&1; then
-  echo "rust-setup: rustup not found (run: rebuild)" >&2
-  exit 1
-fi
+for tool in rustup cargo-binstall; do
+  if ! command -v "$tool" >/dev/null 2>&1; then
+    echo "rust-setup: $tool not found (run: rebuild)" >&2
+    exit 1
+  fi
+done
 
 if [ "$CHECK" -eq 0 ]; then
   for toolchain in stable nightly; do
@@ -46,11 +48,7 @@ if [ "$CHECK" -eq 0 ]; then
   rustup target add --toolchain stable $TARGETS || failed=1
   for pair in $CRATES; do
     command -v "${pair#*:}" >/dev/null 2>&1 && continue
-    if command -v cargo-binstall >/dev/null 2>&1; then
-      cargo-binstall --no-confirm --disable-telemetry "${pair%%:*}" || failed=1
-    else
-      cargo install --locked "${pair%%:*}" || failed=1
-    fi
+    cargo-binstall --no-confirm --disable-telemetry "${pair%%:*}" || failed=1
   done
   [ "$failed" -eq 0 ] || echo "rust-setup: a step above failed" >&2
 fi
