@@ -412,7 +412,7 @@ This is the full map; if something is installed and not listed here, it is unman
 |---|---|---|
 | OS toolchain | Apple | Xcode Command Line Tools: `git` (pre-Nix), `make`, `clang` (`xcode-select --install`) |
 | Bootstrap | `setup/install.sh` -> `setup/mac.sh` | Determinate Nix, Homebrew, nvm + Node LTS (fallback; the primary Node is Homebrew's) |
-| System config | `nix/host.nix` | `starship`; brew formulas `autoconf`, `herdr`, and the C++ toolchain `cmake`, `ninja`, `ccache`, `llvm` (keg-only); casks `wezterm`, `amethyst`, `opensuperwhisper`; macOS defaults (incl. OpenSuperWhisper Cmd+` record hotkey) |
+| System config | `nix/host.nix` | `starship`; brew formulas `autoconf`, `herdr`, and the C++ toolchain `cmake`, `ninja`, `ccache`, `llvm` (keg-only); casks `wezterm`, `amethyst`; macOS defaults |
 | User packages | `nix/home/common.nix` `home.packages` | `git curl wget jq fd fastfetch ripgrep killall lazygit tree bun rustup zip unzip just dust duf procs sd btop tokei tealdeer uv ruff difftastic` |
 | Managed Python | `nix/home/common.nix` `home.activation.uvPython` | CPython 3.13 through `uv python install 3.13`, linked as `~/.local/bin/python3.13` only (no `--default`), for `ic-mcp`'s config reader and Python MCP servers |
 | User programs | `nix/home/common.nix` `programs.*` | `git`+`delta`, `starship`, `bat`, `fzf`, `zoxide`, `atuin`, `direnv`, `zsh`, `eza` |
@@ -637,10 +637,6 @@ A skill owned by this repo needs none of the list edits above: add `files/skills
   Always use `pnpm install --frozen-lockfile`.
 - **A binary is on `PATH` but `--version` fails.**
   The npm link points at a clone whose `dist/` is stale or missing; rebuild the clone (`pnpm run build`) or relink (`npm link`).
-- **``Cmd+` `` moves window focus instead of, or as well as, toggling OpenSuperWhisper recording.**
-  ``Cmd+` `` is also macOS's default "Move focus to next window" shortcut; the record hotkey declared in `nix/host.nix` deliberately overlaps it and leaves the system binding untouched.
-  If the overlap ever conflicts, disable the system shortcut manually in System Settings > Keyboard > Keyboard Shortcuts > Keyboard.
-  The hotkey preference is applied by `rebuild`; restart OpenSuperWhisper after changing it.
 - **`Ctrl-R` opens atuin's history search, not fzf's.**
   That is deliberate: both `programs.fzf` and `programs.atuin` want `Ctrl-R`, and `nix/home/common.nix` cedes it to atuin with `programs.fzf.historyWidget.command = ""`.
   fzf keeps `Ctrl-T` (files) and `Alt-C` (directories).
