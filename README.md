@@ -321,7 +321,7 @@ Skills owned by this repo rather than a tool fork live in `files/skills/`, and e
 - `ismet` covers quotes, bars, and venue calendars through the owner's market interface, and keeps agents off the order path, the kill switch, and live venues unless asked.
 - `or-tools` routes optimization problems to the right OR-Tools solver through the `ortools` wheel, with the fleet clone as a local docs and examples mirror.
 
-The eleven other than `ship`, `runner-up`, `diskguard`, `ismet`, and `or-tools` are adapted from [ECC](https://github.com/affaan-m/ecc) under the MIT License; `files/skills/THIRD_PARTY_NOTICES.md` maps each to its source.
+The eleven other than `ship`, `rust-engineering`, `runner-up`, `diskguard`, `ismet`, and `or-tools` are adapted from [ECC](https://github.com/affaan-m/ecc) under the MIT License; `files/skills/THIRD_PARTY_NOTICES.md` maps each to its source.
 
 **4. Daily sync.**
 `files/bin/sync-forks` reads the fleet manifest (`~/github/.fleet/manifest.yaml`, the single source of truth for the repo list, maintained outside this repo), re-asserts commit identity, and fast-forwards each `sync: true` fork's default branch from upstream; `sync: false` forks are only fetched and measured.
