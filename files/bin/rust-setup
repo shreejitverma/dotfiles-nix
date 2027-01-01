@@ -28,12 +28,14 @@ PATH="$PATH:$HOME/.cargo/bin"
 failed=0
 missing() { printf 'missing  %s\n' "$*"; failed=1; }
 
-for tool in rustup cargo-binstall; do
-  if ! command -v "$tool" >/dev/null 2>&1; then
-    echo "rust-setup: $tool not found (run: rebuild)" >&2
-    exit 1
-  fi
-done
+if ! command -v rustup >/dev/null 2>&1; then
+  echo "rust-setup: rustup not found (run: rebuild)" >&2
+  exit 1
+fi
+if ! command -v cargo-binstall >/dev/null 2>&1; then
+  echo "rust-setup: cargo-binstall not found (macOS: run rebuild; elsewhere install cargo-binstall first)" >&2
+  exit 1
+fi
 
 if [ "$CHECK" -eq 0 ]; then
   for toolchain in stable nightly; do
