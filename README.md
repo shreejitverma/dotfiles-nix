@@ -412,13 +412,13 @@ This is the full map; if something is installed and not listed here, it is unman
 |---|---|---|
 | OS toolchain | Apple | Xcode Command Line Tools: `git` (pre-Nix), `make`, `clang` (`xcode-select --install`) |
 | Bootstrap | `setup/install.sh` -> `setup/mac.sh` | Determinate Nix, Homebrew, nvm + Node LTS (fallback; the primary Node is Homebrew's) |
-| System config | `nix/host.nix` | `starship`; brew formulas `autoconf`, `herdr`, and the C++ toolchain `cmake`, `ninja`, `ccache`, `llvm` (keg-only); casks `wezterm`, `amethyst`; macOS defaults |
+| System config | `nix/host.nix` | `starship`; every Homebrew formula and cask this machine relies on, grouped and commented by purpose in `homebrew.brews` and `homebrew.casks` (including `herdr`, `node`, `go`, `gh`, the C++ toolchain with keg-only `llvm`, `llama.cpp`, `rclone`, and `openai/tools/tart` for runner-up's VMs); macOS defaults, Touch ID for sudo, and the application firewall |
 | User packages | `nix/home/common.nix` `home.packages` | `git curl wget jq fd fastfetch ripgrep killall lazygit tree bun rustup zip unzip just dust duf procs sd btop tokei tealdeer uv ruff difftastic` |
 | Managed Python | `nix/home/common.nix` `home.activation.uvPython` | CPython 3.13 through `uv python install 3.13`, linked as `~/.local/bin/python3.13` only (no `--default`), for `ic-mcp`'s config reader and Python MCP servers |
 | User programs | `nix/home/common.nix` `programs.*` | `git`+`delta`, `starship`, `bat`, `fzf`, `zoxide`, `atuin`, `direnv`, `zsh`, `eza` |
 | C++ lint tools | `nix/home/darwin.nix` `home.file` | links to Homebrew LLVM's `clang-format`, `clang-tidy`, `run-clang-tidy`, `clang-apply-replacements`, `git-clang-format` in `~/.local/share/ic/llvm-tools`, on `PATH` without shadowing Apple `clang` |
 | Desktop layer | `nix/home/desktop.nix` | fonts (Hack Nerd Font, Roboto, Noto, Font Awesome) and the linked WezTerm and herdr configs |
-| Manual Homebrew | `brew` (not yet declared in nix) | formulas `node`, `go`, `gh`, `gemini-cli`, `openai/tools/tart` (runner-up's macOS VM places; `cirruslabs/tart` moved to `openai/tart`, and the old `cirruslabs/cli` tap is stale); casks `google-chrome` (required by chrome-devtools-axi), `codex` |
+| Manual installs | `brew` or vendor apps (not declared in nix) | Google Chrome (required by chrome-devtools-axi) and OrbStack, both installed from their vendors, so Homebrew has no record to declare; formulas pulled in by hand and not listed in `nix/host.nix` |
 | npm globals | `npm install -g` | `pnpm` (build tool for all Node forks) |
 | Native installers | vendor scripts | `claude` (Claude Code, `curl -fsSL https://claude.ai/install.sh \| bash`); `grok` (xAI Grok Build, `curl -fsSL https://x.ai/cli/install.sh \| bash`, binary at `~/.local/bin/grok`) |
 | Go builds | `sync-forks` / manual | `no-mistakes`, `treehouse`, `runner-up` into `~/go/bin` |
@@ -426,8 +426,7 @@ This is the full map; if something is installed and not listed here, it is unman
 | Skills installer | `npx skills` | third-party skills: `deploy-to-vercel`, `find-skills`, `vercel-*`, `web-design-guidelines`, `writing-guidelines` |
 | Symlink farm | `ic-link` | all skill, instruction-chain, and personal-layer links |
 
-Known gap, on purpose: the "Manual Homebrew" row is not yet declared in `nix/host.nix`.
-Moving those six entries into `homebrew.brews`/`homebrew.casks` would make them declarative; until then, this table is their record.
+`homebrew.onActivation.cleanup` stays `"none"`, so a formula installed by hand survives a rebuild; declare it in `nix/host.nix` once anything depends on it, or the next machine will not have it.
 
 ### From scratch: the full setup, step by step
 
@@ -604,7 +603,7 @@ npx skills add <owner>/<repo> --skill <name> -g   # -g = all projects (~/.claude
 ic-doctor
 ```
 
-`ic-doctor` (in `files/bin`, already on `PATH`) is a read-only check with seven sections: this checkout's path against the `dotfilesDir` declared in the entry module for the detected platform, plus the app-config symlinks and shell hook that path feeds; every fork's clone, remotes, branch, and cleanliness; every binary's presence and `--version`, plus on macOS the linked C++ lint tools (a warning, since only C++ work needs them); every skill symlink in both directories; the daily sync schedule (launchd agent on macOS, systemd user timer on Linux) and its last log line; `gh` plus quota-axi auth; and the cross-tool default chain (`~/AGENTS.md` and the tool-neutral manual behind it, codex `AGENTS.md` and skills, Grok's separate `AGENTS.md`, skills, and agent definitions, plus the `grok` binary resolving to `~/.local/bin/grok` with no second copy on `PATH`, Gemini's `~/.gemini/AGENTS.md` with the `context.fileName` entry that loads it, and Muse's native `AGENTS.md`), ending with `ic-mcp --check` for every MCP server registered in every installed agent tool.
+`ic-doctor` (in `files/bin`, already on `PATH`) is a read-only check with seven sections: this checkout's path against the `dotfilesDir` declared in the entry module for the detected platform, plus the app-config symlinks and shell hook that path feeds; every fork's clone, remotes, branch, and cleanliness; every binary's presence and `--version`, plus on macOS the linked C++ lint tools (a warning, since only C++ work needs them); every skill symlink in both directories; the daily sync schedule (launchd agent on macOS, systemd user timer on Linux) and the result of its newest run, where a failed fork is a FAIL, plus every user launchd agent on macOS (a missing program, script, or Nix store path is a FAIL, a failed last run a warning) and, where `memos` is installed, the agent memory node (a warning); `gh` plus quota-axi auth; and the cross-tool default chain (`~/AGENTS.md` and the tool-neutral manual behind it, codex `AGENTS.md` and skills, Grok's separate `AGENTS.md`, skills, and agent definitions, plus the `grok` binary resolving to `~/.local/bin/grok` with no second copy on `PATH`, Gemini's `~/.gemini/AGENTS.md` with the `context.fileName` entry that loads it, and Muse's native `AGENTS.md`), ending with `ic-mcp --check` for every MCP server registered in every installed agent tool.
 A `~/.grok/AGENTS.md` or `~/.gemini/AGENTS.md` that points anywhere other than its own tool's manual is a FAIL naming the actual target, reported whether or not that manual or the agents repo exists, because one tool silently loading another tool's operating manual is the fault this layer exists to prevent.
 A `~/AGENTS.md` still resolving to `~/.claude/CLAUDE.md` while the neutral build exists is the same FAIL; that target is only `ok` when the agents repo is absent, since there is then no neutral manual to point at.
 Agent definitions are optional: an agents repo with no `grok/agents/*.md` is only a warning, while a definition that exists but is not linked is a FAIL.
@@ -614,6 +613,21 @@ With the agents repo cloned, the personal-layer checks also cover every Claude s
 Checks that do not apply to a platform are reported as such rather than failed: WSL has no desktop layer, so the linked terminal configs are not expected there, and its sync timer is left disabled because systemd is off by default.
 It exits non-zero if anything needs attention, and every failure line names the command that fixes it.
 A healthy system ends with `ic-doctor: all checks passed`.
+
+### Moving to a new Mac with Migration Assistant
+
+Migration Assistant copies the home directory, Homebrew, and the LaunchAgents, but not the Nix volume.
+Until Nix is back, every `/nix/store` link dangles: git loses its identity and signing config, `herdr` cannot open its config directory, and agents wrapped in `wait4path` wait forever.
+It also copies machine identities, so the old Mac must not keep running the same jobs.
+
+1. On the old Mac, before it goes back online: quit Tailscale and unload the agents that publish or write shared state (`sync-forks`, `runner-up`, and any memory-node agents).
+   Two machines sharing one Tailscale node key or one runner identity conflict.
+2. On the new Mac, run `bash setup/install.sh`, which reinstalls Determinate Nix and activates this configuration.
+3. Run `syncforks`: its login run may have fired before the activation and failed for every fork.
+4. Run `ic-doctor`, and clear every FAIL in its background-jobs section.
+   `org.git-scm.git.*` agents left by `git maintenance start` name a store path that no longer exists; `git maintenance stop` removes them.
+5. Reinstall `node_modules` in clones that run scheduled jobs, since a migration can leave them out.
+6. Reboot once and run `ic-doctor` again, which proves the Nix volume mounts before the agents need it.
 
 ### Maintenance: adding a new tool to the rotation
 

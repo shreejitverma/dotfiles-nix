@@ -33,6 +33,11 @@
 #     AGENTS.md linked to MUSE.md, warn without failing on a hand-written one,
 #     and fail when it is missing, points at another manual, or MUSE.md is
 #     missing from the repo
+#   - FAIL, naming the forks, when the newest sync run failed for any, and never
+#     report a cut-off run as healthy
+#   - on macOS, FAIL on a user launchd agent whose program, script, or Nix store
+#     path is gone, and warn on one that is stopped after a failed run
+#   - warn, without failing, when memos reports the memory node unhealthy
 #   - report the section 6 claude quota read as ok only for a real quota row
 #     with a numeric percentage, and warn on attention lines alone
 #   - check Claude subagent and rule links from ~/github/agents, including
@@ -42,8 +47,8 @@
 #     when one is missing or dangling; off macOS, skip that check
 #
 # Other ic-doctor sections (checkout path, forks, host binaries) still run and
-# may FAIL; this suite only asserts the C++ lint-tool lines of section 3 and
-# sections 6 and 7.
+# may FAIL; this suite only asserts the C++ lint-tool lines of section 3, the
+# sync-result, launchd, and memory lines of section 5, and sections 6 and 7.
 # Nothing touches the real home directory. Honours DEBUG_KEEP_SANDBOX=1.
 #
 # Run: bash tests/ic_doctor_test.sh
@@ -648,6 +653,106 @@ run_section6() {
   env -u NVM_DIR HOME="$home" "$REPO_ROOT/files/bin/ic-doctor" >"$log" 2>&1 || true
   awk '/\[6\/7\]/,/\[7\/7\]/' "$log"
 }
+
+run_section5() {
+  local log
+  log="$SANDBOX/$(basename "$1").s5.log"
+  env -u NVM_DIR HOME="$1" "$REPO_ROOT/files/bin/ic-doctor" >"$log" 2>&1 || true
+  awk '/\[5\/7\]/,/\[6\/7\]/' "$log"
+}
+
+# --- the newest sync run's result, not just its existence ---
+home=$(new_home sync-result)
+synclog="$home/github/.fleet/logs/sync-20270101.log"
+mkdir -p "$(dirname "$synclog")"
+done_line() { # failed forks
+  echo "2027-01-01 08:56:54 ===== done. synced:[ gnhf ] diverged:[ ] skipped:[ ] failed:[ $1] manual:[ firstmate ] ====="
+}
+done_line "axi treehouse " >"$synclog"
+section=$(run_section5 "$home")
+assert_grep "$section" 'FAIL  last sync failed for: axi treehouse \(see .*sync-20270101\.log, then run: syncforks\)' \
+  "fails naming the forks the newest sync run failed for"
+assert_not_grep "$section" 'ok    last log' \
+  "does not also report that run as ok"
+done_line "" >>"$synclog"
+section=$(run_section5 "$home")
+assert_grep "$section" 'ok    last log \(sync-20270101\.log\)' \
+  "accepts a later run that failed for nothing"
+echo "2027-01-01 10:00:05 ===== sync-forks start (dry-run=0) =====" >>"$synclog"
+section=$(run_section5 "$home")
+assert_grep "$section" 'warn  last sync is still running or was cut off' \
+  "warns when the newest run never logged its end"
+
+# --- user launchd agents (macOS only) ---
+plant_agent() { # home, label, program arguments...
+  local home="$1" label="$2" arg
+  shift 2
+  mkdir -p "$home/Library/LaunchAgents"
+  {
+    printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' '<plist version="1.0"><dict>'
+    printf '<key>Label</key><string>%s</string><key>ProgramArguments</key><array>\n' "$label"
+    for arg in "$@"; do printf '<string>%s</string>\n' "$arg"; done
+    printf '%s\n' '</array></dict></plist>'
+  } >"$home/Library/LaunchAgents/$label.plist"
+}
+plant_launchctl() { # home, launchctl list rows...
+  local home="$1"
+  shift
+  mkdir -p "$home/.local/bin"
+  {
+    printf '%s\n' '#!/bin/bash' '[ "$1" = list ] || exit 0' 'cat <<ROWS' "PID	Status	Label"
+    printf '%s\n' "$@"
+    printf '%s\n' 'ROWS'
+  } >"$home/.local/bin/launchctl"
+  chmod +x "$home/.local/bin/launchctl"
+}
+if [ "$(uname -s)" = Darwin ]; then
+  home=$(new_home launchd-healthy)
+  plant_agent "$home" test.good /bin/sh -c "exec /usr/bin/true --log $home/not-created-yet.log"
+  plant_agent "$home" test.recovered /usr/bin/true
+  plant_agent "$home" test.loggedout /usr/bin/true "--out" "$home/also-not-created"
+  plant_launchctl "$home" "-	0	test.good" "42	1	test.recovered" "-	-15	test.loggedout"
+  section=$(run_section5 "$home")
+  assert_grep "$section" 'ok    launchd: 3 user agents have their programs and no failed last run' \
+    "accepts a recovered service, a logout SIGTERM, and arguments naming files not created yet"
+
+  home=$(new_home launchd-broken)
+  plant_agent "$home" test.gone "$home/bin/gone"
+  plant_agent "$home" test.script /bin/bash "$home/gone.sh"
+  plant_agent "$home" org.nix-community.home.waiter /bin/sh -c \
+    "/bin/wait4path /nix/store &amp;&amp; exec /nix/store/00000000000000000000000000000000-gone/bin/tool serve"
+  plant_agent "$home" org.git-scm.git.hourly /nix/store/00000000000000000000000000000000-git/bin/git
+  plant_agent "$home" test.exited /usr/bin/true
+  plant_launchctl "$home" "-	0	test.gone" "-	1	test.exited"
+  section=$(run_section5 "$home")
+  assert_grep "$section" "FAIL  launchd: test\.gone runs a missing path: $home/bin/gone \(reinstall the tool that owns it, or remove .*test\.gone\.plist\)" \
+    "fails on an agent whose program is gone"
+  assert_grep "$section" "FAIL  launchd: test\.script runs a missing path: $home/gone\.sh" \
+    "fails on an agent whose interpreter exists but whose script is gone"
+  assert_grep "$section" 'FAIL  launchd: org\.nix-community\.home\.waiter runs a missing path: /nix/store/0+-gone/bin/tool \(run: rebuild\)' \
+    "fails on a store path buried in a wait4path wrapper, which would wait forever"
+  assert_grep "$section" 'FAIL  launchd: org\.git-scm\.git\.hourly .* \(run: git maintenance stop\)' \
+    "names git's own command for its maintenance agents"
+  assert_grep "$section" 'warn  launchd: test\.exited last exited with status 1' \
+    "warns on a stopped agent whose last run failed"
+  assert_not_grep "$section" 'ok    launchd: [0-9]+ user agents' \
+    "does not report the agents healthy beside a broken one"
+fi
+
+# --- agent memory node ---
+home=$(new_home memory)
+mkdir -p "$home/.local/bin"
+for state in true false; do
+  printf '%s\n' '#!/bin/bash' 'echo "watchdog_ok: true"' "echo 'ok: $state'" >"$home/.local/bin/memos"
+  chmod +x "$home/.local/bin/memos"
+  section=$(run_section5 "$home")
+  if [ "$state" = true ]; then
+    assert_grep "$section" 'ok    agent memory healthy' "accepts a healthy memory node"
+  else
+    assert_grep "$section" 'warn  agent memory reports a problem \(run: memos doctor\)' \
+      "warns when only the overall memory status is false"
+  fi
+done
 
 # --- C++ lint tools (macOS only) ---
 run_section3() {
