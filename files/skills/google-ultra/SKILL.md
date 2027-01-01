@@ -71,7 +71,7 @@ Every `colab` call needs `--auth=adc` before the subcommand, including the guide
 colab --auth=adc usage                                 # balance before, and after
 
 # One self-contained script whose printed output is the result: provision, run, tear down
-colab --auth=adc run --gpu T4 --timeout 1800 train.py --epochs 3
+colab --auth=adc run --gpu T4 --timeout 1800 -- train.py --epochs 3
 
 # A job that reads other local files or writes files you need
 colab --auth=adc new -s job --gpu T4
@@ -86,7 +86,8 @@ colab --auth=adc stop -s job
 - Start `run` and long `exec` calls with a command limit longer than the job, in the background if needed.
   If one is killed, find its VM with `colab --auth=adc sessions` and stop it with `colab --auth=adc stop -s <name>`, using the endpoint when the name shows as `?`.
 - `--timeout` is the longest silence allowed, and its default of 30 seconds aborts a quiet download or epoch.
-  Put it before the script path in `run`, because everything after the path goes to the script.
+- In `run`, put colab's own options first, then `--`, then the script path and its arguments.
+  Without `--`, colab takes any option it knows (`--timeout`, `--gpu`, `--tpu`, `--keep`, `--env`, `--high-mem`, `-s`) even after the path, whatever its `--help` says: a script's own `--keep` never reaches it and leaves the VM running.
 - `exec` passes no arguments to the script; use `--env KEY=VALUE` instead.
 - `--gpu` accepts only `T4`, `L4`, `G4`, `A100`, or `H100`, and rejects anything else.
 - Start with T4 or L4, and ask the user before an A100, an H100, a TPU, or any run expected to last over an hour.
@@ -98,10 +99,11 @@ colab --auth=adc stop -s job
 
 Google serves an official MCP endpoint, `https://notebook.googleapis.com/mcp`, in public preview for personal accounts.
 It can create, list, read, and update notebooks and add sources (web pages, YouTube, text, files).
-It cannot ask a notebook questions or make audio or video overviews; those stay in the web app.
-Use it to load a corpus once, and give the user the notebook to question.
-For an answer inside this session, have `gemini-4-carbon-high` read the files through `agy` instead.
+It can also ask a notebook a question (`ask_notebook`) and returns an answer grounded in the sources, with citations.
+It cannot make audio or video overviews; those stay in the web app.
+Use it to load a corpus once and question it from any later session.
 It is not registered by `ic-mcp`, because it needs the owner's Google Cloud project and login first.
+Until then, have `gemini-4-carbon-high` read the files through `agy` for an answer inside this session.
 
 ## 4. One-time login, by the user only
 
