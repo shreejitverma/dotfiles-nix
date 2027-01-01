@@ -337,7 +337,7 @@ check_launchd_agents() {
     missing=$(launchd_missing_paths "$plist" | head -1)
     if [ -n "$missing" ]; then
       case "$label:$missing" in
-        org.git-scm.git.*) fix="run: git maintenance stop" ;;
+        org.git-scm.git.*) fix="run: git -C $SELF_REPO maintenance stop" ;;
         org.nix-community.home.*:/nix/store/*) fix="run: rebuild" ;;
         org.nix-community.home.*) fix="reinstall the tool that owns it" ;;
         *) fix="reinstall the tool that owns it, or remove $plist" ;;

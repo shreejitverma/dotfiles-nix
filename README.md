@@ -625,7 +625,7 @@ It also copies machine identities, so the old Mac must not keep running the same
 3. Run `syncforks`: its login run may have fired before the activation and failed for every fork.
    A fork whose install command failed is the exception: its branch has already moved, so another `syncforks` skips the install; run the command `ic-doctor` names in that clone first.
 4. Run `ic-doctor`, and clear every FAIL in its background-jobs section.
-   `org.git-scm.git.*` agents left by `git maintenance start` name a store path that no longer exists; `git maintenance stop` removes them.
+   `org.git-scm.git.*` agents left by `git maintenance start` name a store path that no longer exists; `git -C ~/github/dotfiles-nix maintenance stop` removes them (git refuses the command outside a repository).
 5. Reinstall `node_modules` in clones that run scheduled jobs, since a migration can leave them out.
 6. Reboot once and run `ic-doctor` again, which proves the Nix volume mounts before the agents need it.
 

@@ -802,8 +802,8 @@ if [ "$(uname -s)" = Darwin ]; then
     "names the fleet install, not rebuild, for a missing fleet binary in a wrapper"
   assert_grep "$section" "FAIL  launchd: org\.nix-community\.home\.sync-forks runs a missing path: $home/files/bin/sync-forks \(reinstall the tool that owns it\)" \
     "does not suggest rebuild for a missing path outside the store"
-  assert_grep "$section" 'FAIL  launchd: org\.git-scm\.git\.hourly .* \(run: git maintenance stop\)' \
-    "names git's own command for its maintenance agents"
+  assert_grep "$section" "FAIL  launchd: org\.git-scm\.git\.hourly .* \(run: git -C $REPO_ROOT maintenance stop\)" \
+    "names git's own command for its maintenance agents, runnable from any directory"
   assert_grep "$section" 'warn  launchd: test\.exited last exited with status 1' \
     "warns on a stopped agent whose last run failed"
   assert_not_grep "$section" 'ok    launchd: [0-9]+ user agents' \
