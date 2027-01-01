@@ -13,9 +13,19 @@
     # source of truth, or it will remove anything not listed here.
     onActivation.cleanup = "none";
     onActivation.autoUpdate = true;
-    taps = [ "openai/tools" ];
+    taps = [
+      "openai/tools"
+      "randomplum/gtkwave"
+      "kshivang/bossterm"
+      "kunchenguid/tap"
+    ];
+    # Installed here but left out on purpose: git, git-lfs, jq, curl, and zsh,
+    # which the Nix layer provides, and the libraries and build dependencies
+    # nothing calls by name (icu4c@78, libgit2, shared-mime-info,
+    # gobject-introspection, desktop-file-utils).
     brews = [
       "autoconf"
+      "automake"
       "herdr"
       # C++ toolchain the agent rules assume: CMake presets with Ninja and
       # ccache, and Homebrew LLVM for clang-tidy, clang-format, and the
@@ -86,11 +96,19 @@
       "python@3.13"
       "python@3.14"
       # Services behind this machine's own jobs: llama-server for the memory
-      # node, rclone for diskguard's archive, tart for runner-up's VMs.
+      # node, rclone for diskguard's archive, tart for runner-up's VMs. softnet
+      # is tart's dependency: Homebrew loads a third-party tap's formula only
+      # when it is trusted, and only the entries listed here are. apfel serves
+      # Apple Intelligence at login; start_service leaves a running one alone.
       "llama.cpp"
       "ollama"
       "rclone"
       "openai/tools/tart"
+      "openai/tools/softnet"
+      {
+        name = "apfel";
+        start_service = true;
+      }
       "opencode"
       # Git, CI, and supply-chain checks.
       "git-filter-repo"
@@ -111,6 +129,9 @@
       "mold"
       "lld"
       "lldb"
+      "make"
+      "distcc"
+      "cproto"
       "ceres-solver"
       "double-conversion"
       "fftw"
@@ -122,12 +143,24 @@
       "nlopt"
       "zeromq"
       "icarus-verilog"
+      # gtkwave's tap has no release, only a build of its master branch.
+      {
+        name = "randomplum/gtkwave/gtkwave";
+        args = [ "HEAD" ];
+      }
+      # Build tools and runtimes for the other languages.
+      "gradle"
+      "haskell-stack"
+      "swi-prolog"
+      "rbenv"
+      "pipx"
       # Rust and Go test runners, and benchmarks from the shell.
       "cargo-nextest"
       "gotestsum"
       "hyperfine"
       # Databases, metrics, and Kubernetes clients.
       "postgresql@18"
+      "pgstream"
       "mysql"
       "redis"
       "influxdb"
@@ -137,6 +170,32 @@
       "k9s"
       "helm"
       "cloudflared"
+      # Virtual machines, reverse engineering, and Windows targets.
+      "qemu"
+      "lima"
+      "radare2"
+      "winetricks"
+      "makensis"
+      # Shells to run and test scripts against, and search and terminal tools.
+      "bash"
+      "dash-shell"
+      "fish"
+      "oils-for-unix"
+      "ack"
+      "the_silver_searcher"
+      "htop"
+      "dtach"
+      "rename"
+      # Network capture, load, DNS, time, and SSH tools.
+      "wireshark"
+      "tcpdump"
+      "bgpstream"
+      "siege"
+      "dnsperf"
+      "unbound"
+      "chrony"
+      "openssh"
+      "ssh-copy-id"
       # Shell, network, and document tools.
       "coreutils"
       "findutils"
@@ -154,6 +213,9 @@
       "ffmpeg"
       "pandoc"
       "poppler"
+      "epubcheck"
+      "xmlstarlet"
+      "ical-buddy"
     ];
     casks = [
       "wezterm"
@@ -166,6 +228,11 @@
       "iterm2"
       "utm"
       "keka"
+      "the-unarchiver"
+      "pandora"
+      "kshivang/bossterm/bossterm"
+      "kunchenguid/tap/baby-menu"
+      "kunchenguid/tap/pi-launcher"
       "font-jetbrains-mono-nerd-font"
     ];
   };
