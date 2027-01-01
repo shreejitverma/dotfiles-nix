@@ -81,15 +81,18 @@ colab --auth=adc download -s job /content/model.pt model.pt
 colab --auth=adc stop -s job
 ```
 
-- `run` sends only the one script file, and releases the VM with every file on it when the script ends, even when it fails.
+- `run` sends only the one script file, and releases the VM with every file on it when the script ends, even when it fails, but not when the local `colab` process is killed.
 - After `new`, always finish with `colab --auth=adc stop -s <name>`, even when a step fails, because an idle VM burns units.
+- Start `run` and long `exec` calls with a command limit longer than the job, in the background if needed.
+  If one is killed, find its VM with `colab --auth=adc sessions` and stop it with `colab --auth=adc stop -s <name>`, using the endpoint when the name shows as `?`.
 - `--timeout` is the longest silence allowed, and its default of 30 seconds aborts a quiet download or epoch.
   Put it before the script path in `run`, because everything after the path goes to the script.
 - `exec` passes no arguments to the script; use `--env KEY=VALUE` instead.
 - `--gpu` accepts only `T4`, `L4`, `G4`, `A100`, or `H100`, and rejects anything else.
 - Start with T4 or L4, and ask the user before an A100, an H100, a TPU, or any run expected to last over an hour.
 - Everything you run or upload goes to a Google VM, so ask before sending private data or proprietary strategy code.
-- A 401 or 403 means missing login scopes; section 4 has the command.
+- A 401 or 403 from `usage` or `sessions`, or while `new` or `run` creates a session, means missing login scopes; section 4 has the command.
+  `appears to be lost (404/401)` means the VM is gone, not a login problem: confirm with `colab --auth=adc sessions`, then start again.
 
 ## 3. Gemini Notebook
 
