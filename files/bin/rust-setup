@@ -25,6 +25,9 @@ case "${1:-}" in
 esac
 
 PATH="$PATH:$HOME/.cargo/bin"
+# Querying a missing toolchain makes rustup download it, which --check must not
+# do and which leaves no default toolchain. Only the explicit installs below do.
+export RUSTUP_AUTO_INSTALL=0
 failed=0
 missing() { printf 'missing  %s\n' "$*"; failed=1; }
 
@@ -41,6 +44,8 @@ if [ "$CHECK" -eq 0 ]; then
   for toolchain in stable nightly; do
     rustup toolchain install "$toolchain" --profile minimal --no-self-update || failed=1
   done
+  # rustup sets a default only when it installs the first toolchain itself.
+  rustup default >/dev/null 2>&1 || rustup default stable || failed=1
   # Word splitting is intended: each list is a set of separate arguments.
   # shellcheck disable=SC2086
   rustup component add --toolchain stable $STABLE_COMPONENTS || failed=1
@@ -50,7 +55,8 @@ if [ "$CHECK" -eq 0 ]; then
   rustup target add --toolchain stable $TARGETS || failed=1
   for pair in $CRATES; do
     command -v "${pair#*:}" >/dev/null 2>&1 && continue
-    cargo-binstall --no-confirm --disable-telemetry "${pair%%:*}" || failed=1
+    # --force: an install record can outlive a deleted binary.
+    cargo-binstall --force --no-confirm --disable-telemetry "${pair%%:*}" || failed=1
   done
   [ "$failed" -eq 0 ] || echo "rust-setup: a step above failed" >&2
 fi
@@ -62,6 +68,7 @@ check_installed() { # toolchain, kind, names
     grep -qE "^$name(-|\$)" <<<"$have" || missing "$toolchain $kind $name"
   done
 }
+rustup default >/dev/null 2>&1 || missing "default toolchain"
 check_installed stable component "$STABLE_COMPONENTS"
 check_installed nightly component "$NIGHTLY_COMPONENTS"
 check_installed stable target "$TARGETS"

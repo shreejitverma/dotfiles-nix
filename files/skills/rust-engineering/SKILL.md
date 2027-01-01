@@ -92,8 +92,10 @@ Follow the `perf-loop` skill: measure, change one thing, measure again, always o
 
 ```sh
 cargo generate --path ~/github/dotfiles-nix/files/skills/rust-engineering/template --name <name>
+cd <name> && cargo generate-lockfile
 ```
 
+Commit the generated `Cargo.lock` with the first commit: the template's CI and the `--locked` commands above fail without it.
 The template is an edition 2024 library and binary with strict lints, `deny.toml`, and CI for format, lint, tests, and docs.
 Split it into a workspace when a second crate has a real reason to exist, such as a separate compile unit, publish unit, or unsafe boundary.
 
