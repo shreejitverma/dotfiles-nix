@@ -326,6 +326,9 @@ fi
 # Languages / build tools
 # -----------------------------------------------------------------------------
 command -v just >/dev/null && alias j='just' && alias jl='just --list'
+# mise switches Node per repo; its settings and the shims for non-interactive
+# shells are in nix/home/darwin.nix. The hook makes switches immediate on cd.
+command -v mise >/dev/null && eval "$(mise activate zsh)"
 alias py='python3'
 alias py3='python3'
 command -v uv >/dev/null && alias uvr='uv run' && alias uvpip='uv pip' && alias uvs='uv sync'

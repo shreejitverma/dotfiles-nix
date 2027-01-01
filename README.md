@@ -339,6 +339,7 @@ On macOS it also wraps `claude` and `grok` so each invocation gets `TYPESAFE_API
 The key is scoped rather than exported because firstmate's typed dispatch presence-gates on the same variable, and Claude's `/compact-adviser` menu would save it into the git-tracked agents `settings.json`.
 Store or rotate it with `security add-generic-password -U -a "$USER" -s typesafe-api-key -w`; the first mate `fm` starts and unattended agent runs bypass the wrapper and get no key.
 Each wrapper is self-contained, because Claude Code replays these functions into its own shells without any helper whose name starts with a single underscore.
+On macOS, `mise` switches Node per repo from `.nvmrc`, `.node-version`, or `.tool-versions`, in interactive shells and, through its shims, for agents and scripts; a repo that pins nothing uses Homebrew's Node, and Python stays with `uv` (settings in `nix/home/darwin.nix`).
 `files/bin/ic-doctor` is the read-only health check for the whole system; run it whenever something feels off or after changing the setup.
 
 **6. Cross-tool defaults.**
@@ -412,13 +413,13 @@ This is the full map; if something is installed and not listed here, it is unman
 |---|---|---|
 | OS toolchain | Apple | Xcode Command Line Tools: `git` (pre-Nix), `make`, `clang` (`xcode-select --install`) |
 | Bootstrap | `setup/install.sh` -> `setup/mac.sh` | Determinate Nix, Homebrew, nvm + Node LTS (fallback; the primary Node is Homebrew's) |
-| System config | `nix/host.nix` | `starship`; brew formulas `autoconf`, `herdr`, and the C++ toolchain `cmake`, `ninja`, `ccache`, `llvm` (keg-only); casks `wezterm`, `amethyst`, `opensuperwhisper`; macOS defaults (incl. OpenSuperWhisper Cmd+` record hotkey) |
+| System config | `nix/host.nix` | `starship`; the Homebrew formulas and casks installed on request on this machine, with the taps they need, grouped and commented by purpose in `homebrew.brews` and `homebrew.casks` (including `herdr`, `node`, `go`, `gh`, the C++ toolchain with keg-only `llvm`, `llama.cpp`, `rclone`, `apfel` with its login service, and `openai/tools/tart` for runner-up's VMs), except those the "Manual installs" row names; macOS defaults, Touch ID for sudo, and the application firewall |
 | User packages | `nix/home/common.nix` `home.packages` | `git curl wget jq fd fastfetch ripgrep killall lazygit tree bun rustup zip unzip just dust duf procs sd btop tokei tealdeer uv ruff difftastic` |
 | Managed Python | `nix/home/common.nix` `home.activation.uvPython` | CPython 3.13 through `uv python install 3.13`, linked as `~/.local/bin/python3.13` only (no `--default`), for `ic-mcp`'s config reader and Python MCP servers |
 | User programs | `nix/home/common.nix` `programs.*` | `git`+`delta`, `starship`, `bat`, `fzf`, `zoxide`, `atuin`, `direnv`, `zsh`, `eza` |
 | C++ lint tools | `nix/home/darwin.nix` `home.file` | links to Homebrew LLVM's `clang-format`, `clang-tidy`, `run-clang-tidy`, `clang-apply-replacements`, `git-clang-format` in `~/.local/share/ic/llvm-tools`, on `PATH` without shadowing Apple `clang` |
 | Desktop layer | `nix/home/desktop.nix` | fonts (Hack Nerd Font, Roboto, Noto, Font Awesome) and the linked WezTerm and herdr configs |
-| Manual Homebrew | `brew` (not yet declared in nix) | formulas `node`, `go`, `gh`, `gemini-cli`, `openai/tools/tart` (runner-up's macOS VM places; `cirruslabs/tart` moved to `openai/tart`, and the old `cirruslabs/cli` tap is stale); casks `google-chrome` (required by chrome-devtools-axi), `codex` |
+| Manual installs | `brew` or vendor apps (not declared in nix) | Google Chrome (required by chrome-devtools-axi) and OrbStack, both installed from their vendors, so Homebrew has no record to declare; the `gemini-cli` formula; the `claude-code` cask, a stale duplicate of the vendor-installed `claude` below, so remove it rather than declare it; the formulas `git`, `git-lfs`, `jq`, `curl`, and `zsh`, which the Nix layer provides; and the libraries and build dependencies `icu4c@78`, `libgit2`, `shared-mime-info`, `gobject-introspection`, and `desktop-file-utils`, which nothing calls by name |
 | npm globals | `npm install -g` | `pnpm` (build tool for all Node forks) |
 | Native installers | vendor scripts | `claude` (Claude Code, `curl -fsSL https://claude.ai/install.sh \| bash`); `grok` (xAI Grok Build, `curl -fsSL https://x.ai/cli/install.sh \| bash`, binary at `~/.local/bin/grok`) |
 | Go builds | `sync-forks` / manual | `no-mistakes`, `treehouse`, `runner-up` into `~/go/bin` |
@@ -426,8 +427,7 @@ This is the full map; if something is installed and not listed here, it is unman
 | Skills installer | `npx skills` | third-party skills: `deploy-to-vercel`, `find-skills`, `vercel-*`, `web-design-guidelines`, `writing-guidelines` |
 | Symlink farm | `ic-link` | all skill, instruction-chain, and personal-layer links |
 
-Known gap, on purpose: the "Manual Homebrew" row is not yet declared in `nix/host.nix`.
-Moving those six entries into `homebrew.brews`/`homebrew.casks` would make them declarative; until then, this table is their record.
+`homebrew.onActivation.cleanup` stays `"none"`, so a formula installed by hand survives a rebuild; declare it in `nix/host.nix` once anything depends on it, or the next machine will not have it.
 
 ### From scratch: the full setup, step by step
 
@@ -448,10 +448,10 @@ exec zsh                        # pick up the new environment
 On Linux or WSL the same first command applies, and `setup/install.sh` dispatches to the Home Manager path instead.
 On Windows, run `powershell -ExecutionPolicy Bypass -File setup\windows.ps1` first; it prepares WSL2 and runs the Linux bootstrap inside it.
 
-Then the runtimes and apps the toolchain needs, which the base config does not install:
+Node, Go, the GitHub CLI, and the Codex CLI are declared in `nix/host.nix`, so the activation above already installed them on macOS.
+Then the apps and build tools the toolchain needs, which the base config does not install:
 
 ```bash
-brew install node go gh         # Node (primary), Go, GitHub CLI
 brew install --cask google-chrome   # required by chrome-devtools-axi
 npm install -g pnpm             # build tool for all the Node forks
 ```
@@ -460,7 +460,6 @@ And the AI coding tools themselves:
 
 ```bash
 curl -fsSL https://claude.ai/install.sh | bash   # Claude Code -> ~/.local/bin/claude
-brew install --cask codex                        # Codex CLI
 curl -fsSL https://x.ai/cli/install.sh | bash    # Grok Build (xAI) -> ~/.local/bin/grok
 brew install gemini-cli                          # Gemini CLI (Google); owns ~/.gemini, which ic-link links into
 ```
@@ -604,7 +603,7 @@ npx skills add <owner>/<repo> --skill <name> -g   # -g = all projects (~/.claude
 ic-doctor
 ```
 
-`ic-doctor` (in `files/bin`, already on `PATH`) is a read-only check with seven sections: this checkout's path against the `dotfilesDir` declared in the entry module for the detected platform, plus the app-config symlinks and shell hook that path feeds; every fork's clone, remotes, branch, and cleanliness; every binary's presence and `--version`, plus on macOS the linked C++ lint tools (a warning, since only C++ work needs them); every skill symlink in both directories; the daily sync schedule (launchd agent on macOS, systemd user timer on Linux) and its last log line; `gh` plus quota-axi auth; and the cross-tool default chain (`~/AGENTS.md` and the tool-neutral manual behind it, codex `AGENTS.md` and skills, Grok's separate `AGENTS.md`, skills, and agent definitions, plus the `grok` binary resolving to `~/.local/bin/grok` with no second copy on `PATH`, Gemini's `~/.gemini/AGENTS.md` with the `context.fileName` entry that loads it, and Muse's native `AGENTS.md`), ending with `ic-mcp --check` for every MCP server registered in every installed agent tool.
+`ic-doctor` (in `files/bin`, already on `PATH`) is a read-only check with seven sections: this checkout's path against the `dotfilesDir` declared in the entry module for the detected platform, plus the app-config symlinks and shell hook that path feeds; every fork's clone, remotes, branch, and cleanliness; every binary's presence and `--version`, plus on macOS the linked C++ lint tools (a warning, since only C++ work needs them); every skill symlink in both directories; the daily sync schedule (launchd agent on macOS, systemd user timer on Linux) and the result of its last real run (dry runs are ignored), where a failed fork or an unreadable manifest is a FAIL, plus every user launchd agent on macOS (a missing program, script, or Nix store path is a FAIL wherever it can be identified, a failed last run a warning; a path right after an option flag may be that option's value, so it is not checked unless it is a store path) and, where `memos` is installed, the agent memory node (a warning); `gh` plus quota-axi auth; and the cross-tool default chain (`~/AGENTS.md` and the tool-neutral manual behind it, codex `AGENTS.md` and skills, Grok's separate `AGENTS.md`, skills, and agent definitions, plus the `grok` binary resolving to `~/.local/bin/grok` with no second copy on `PATH`, Gemini's `~/.gemini/AGENTS.md` with the `context.fileName` entry that loads it, and Muse's native `AGENTS.md`), ending with `ic-mcp --check` for every MCP server registered in every installed agent tool.
 A `~/.grok/AGENTS.md` or `~/.gemini/AGENTS.md` that points anywhere other than its own tool's manual is a FAIL naming the actual target, reported whether or not that manual or the agents repo exists, because one tool silently loading another tool's operating manual is the fault this layer exists to prevent.
 A `~/AGENTS.md` still resolving to `~/.claude/CLAUDE.md` while the neutral build exists is the same FAIL; that target is only `ok` when the agents repo is absent, since there is then no neutral manual to point at.
 Agent definitions are optional: an agents repo with no `grok/agents/*.md` is only a warning, while a definition that exists but is not linked is a FAIL.
@@ -614,6 +613,22 @@ With the agents repo cloned, the personal-layer checks also cover every Claude s
 Checks that do not apply to a platform are reported as such rather than failed: WSL has no desktop layer, so the linked terminal configs are not expected there, and its sync timer is left disabled because systemd is off by default.
 It exits non-zero if anything needs attention, and every failure line names the command that fixes it.
 A healthy system ends with `ic-doctor: all checks passed`.
+
+### Moving to a new Mac with Migration Assistant
+
+Migration Assistant copies the home directory, Homebrew, and the LaunchAgents, but not the Nix volume.
+Until Nix is back, every `/nix/store` link dangles: git loses its identity and signing config, `herdr` cannot open its config directory, and agents wrapped in `wait4path` wait forever.
+It also copies machine identities, so the old Mac must not keep running the same jobs.
+
+1. On the old Mac, before it goes back online: quit Tailscale and unload the agents that publish or write shared state (`sync-forks`, `runner-up`, and any memory-node agents).
+   Two machines sharing one Tailscale node key or one runner identity conflict.
+2. On the new Mac, run `bash setup/install.sh`, which reinstalls Determinate Nix and activates this configuration.
+3. Run `syncforks`: its login run may have fired before the activation and failed for every fork.
+   A fork whose install command failed is the exception: its branch has already moved, so another `syncforks` skips the install; run the command `ic-doctor` names in that clone first.
+4. Run `ic-doctor`, and clear every FAIL in its background-jobs section.
+   `org.git-scm.git.*` agents left by `git maintenance start` name a store path that no longer exists; `git -C ~/github/dotfiles-nix maintenance stop` removes them (git refuses the command outside a repository).
+5. Reinstall `node_modules` in clones that run scheduled jobs, since a migration can leave them out.
+6. Reboot once and run `ic-doctor` again, which proves the Nix volume mounts before the agents need it.
 
 ### Maintenance: adding a new tool to the rotation
 
@@ -637,10 +652,6 @@ A skill owned by this repo needs none of the list edits above: add `files/skills
   Always use `pnpm install --frozen-lockfile`.
 - **A binary is on `PATH` but `--version` fails.**
   The npm link points at a clone whose `dist/` is stale or missing; rebuild the clone (`pnpm run build`) or relink (`npm link`).
-- **``Cmd+` `` moves window focus instead of, or as well as, toggling OpenSuperWhisper recording.**
-  ``Cmd+` `` is also macOS's default "Move focus to next window" shortcut; the record hotkey declared in `nix/host.nix` deliberately overlaps it and leaves the system binding untouched.
-  If the overlap ever conflicts, disable the system shortcut manually in System Settings > Keyboard > Keyboard Shortcuts > Keyboard.
-  The hotkey preference is applied by `rebuild`; restart OpenSuperWhisper after changing it.
 - **`Ctrl-R` opens atuin's history search, not fzf's.**
   That is deliberate: both `programs.fzf` and `programs.atuin` want `Ctrl-R`, and `nix/home/common.nix` cedes it to atuin with `programs.fzf.historyWidget.command = ""`.
   fzf keeps `Ctrl-T` (files) and `Alt-C` (directories).

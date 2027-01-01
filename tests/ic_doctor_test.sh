@@ -33,6 +33,15 @@
 #     AGENTS.md linked to MUSE.md, warn without failing on a hand-written one,
 #     and fail when it is missing, points at another manual, or MUSE.md is
 #     missing from the repo
+#   - FAIL, naming the forks, when the last real sync run failed for any, even
+#     with a later dry run in the same or a newer log, name the install command
+#     for a fork whose reinstall failed, FAIL on a run that stopped on a
+#     manifest error, and never report a cut-off run as healthy
+#   - on macOS, FAIL on a user launchd agent whose program, script, or Nix store
+#     path is gone and can be identified in the arguments or the wrapped
+#     command, never on a path right after an option flag unless it is a store
+#     path, and warn on one that is stopped after a failed run
+#   - warn, without failing, when memos reports the memory node unhealthy
 #   - report the section 6 claude quota read as ok only for a real quota row
 #     with a numeric percentage, and warn on attention lines alone
 #   - check Claude subagent and rule links from ~/github/agents, including
@@ -42,8 +51,8 @@
 #     when one is missing or dangling; off macOS, skip that check
 #
 # Other ic-doctor sections (checkout path, forks, host binaries) still run and
-# may FAIL; this suite only asserts the C++ lint-tool lines of section 3 and
-# sections 6 and 7.
+# may FAIL; this suite only asserts the C++ lint-tool lines of section 3, the
+# sync-result, launchd, and memory lines of section 5, and sections 6 and 7.
 # Nothing touches the real home directory. Honours DEBUG_KEEP_SANDBOX=1.
 #
 # Run: bash tests/ic_doctor_test.sh
@@ -648,6 +657,173 @@ run_section6() {
   env -u NVM_DIR HOME="$home" "$REPO_ROOT/files/bin/ic-doctor" >"$log" 2>&1 || true
   awk '/\[6\/7\]/,/\[7\/7\]/' "$log"
 }
+
+run_section5() {
+  local log
+  log="$SANDBOX/$(basename "$1").s5.log"
+  env -u NVM_DIR HOME="$1" "$REPO_ROOT/files/bin/ic-doctor" >"$log" 2>&1 || true
+  awk '/\[5\/7\]/,/\[6\/7\]/' "$log"
+}
+
+# --- the newest sync run's result, not just its existence ---
+home=$(new_home sync-result)
+synclog="$home/github/.fleet/logs/sync-20270101.log"
+mkdir -p "$(dirname "$synclog")"
+done_line() { # failed forks
+  echo "2027-01-01 08:56:54 ===== done. synced:[ gnhf ] diverged:[ ] skipped:[ ] failed:[ $1] manual:[ firstmate ] ====="
+}
+start_line() { # dry-run value
+  echo "2027-01-01 08:56:40 ===== sync-forks start (dry-run=$1, manifest=$home/github/.fleet/manifest.yaml) ====="
+}
+{ start_line 0; done_line "axi treehouse "; } >"$synclog"
+section=$(run_section5 "$home")
+assert_grep "$section" 'FAIL  last sync failed for: axi treehouse \(see .*sync-20270101\.log, then run: syncforks\)' \
+  "fails naming the forks the newest sync run failed for"
+assert_not_grep "$section" 'ok    last log' \
+  "does not also report that run as ok"
+{ start_line 1; done_line ""; } >>"$synclog"
+section=$(run_section5 "$home")
+assert_grep "$section" 'FAIL  last sync failed for: axi treehouse ' \
+  "a later dry run does not hide the failed real run"
+{ start_line 1; done_line ""; } >"${synclog%20270101.log}20270102.log"
+section=$(run_section5 "$home")
+assert_grep "$section" 'FAIL  last sync failed for: axi treehouse \(see .*sync-20270101\.log' \
+  "a dry run in a newer log does not hide it either"
+rm "${synclog%20270101.log}20270102.log"
+{ start_line 0; done_line ""; } >>"$synclog"
+section=$(run_section5 "$home")
+assert_grep "$section" 'ok    last log \(sync-20270101\.log\)' \
+  "accepts a later run that failed for nothing"
+start_line 0 >>"$synclog"
+section=$(run_section5 "$home")
+assert_grep "$section" 'warn  last sync is still running or was cut off' \
+  "warns when the newest run never logged its end"
+{
+  start_line 0
+  echo "2027-01-01 10:00:05 manifest: 0 sync-eligible entries"
+  echo "2027-01-01 10:00:05 ERROR: manifest exists but yielded 0 sync-eligible entries (format drift?)"
+} >>"$synclog"
+section=$(run_section5 "$home")
+assert_grep "$section" 'FAIL  last sync stopped: ERROR: manifest exists but yielded 0 .*fix .*manifest\.yaml, then run: syncforks' \
+  "fails when the run stopped on a manifest error"
+{
+  start_line 0
+  echo "2027-01-01 10:01:00 [gnhf] reinstall FAILED (pnpm install && { true; (pnpm run build); })"
+  echo "2027-01-01 10:02:00 [axi] reinstall FAILED (pnpm install)"
+  echo "2027-01-01 10:02:05 [axi] push to origin FAILED (auth/network?)"
+  done_line "gnhf axi axi treehouse "
+} >>"$synclog"
+section=$(run_section5 "$home")
+assert_grep "$section" "FAIL  last sync could not reinstall gnhf .*run: \\(cd $home/github/gnhf && pnpm install && \\{ true; \\(pnpm run build\\); \\}\\) && syncforks\\)" \
+  "names the install command for a fork whose reinstall failed"
+assert_grep "$section" "FAIL  last sync could not reinstall axi .*run: \\(cd $home/github/axi && pnpm install\\) && syncforks\\)" \
+  "names the install command for a fork that also failed its push"
+assert_grep "$section" 'FAIL  last sync failed for: axi treehouse \(see .*, then run: syncforks\)' \
+  "keeps syncforks for the push failure and the other forks"
+
+# --- user launchd agents (macOS only) ---
+plant_agent() { # home, label, program arguments...
+  local home="$1" label="$2" arg
+  shift 2
+  mkdir -p "$home/Library/LaunchAgents"
+  {
+    printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' '<plist version="1.0"><dict>'
+    printf '<key>Label</key><string>%s</string><key>ProgramArguments</key><array>\n' "$label"
+    for arg in "$@"; do printf '<string>%s</string>\n' "$arg"; done
+    printf '%s\n' '</array></dict></plist>'
+  } >"$home/Library/LaunchAgents/$label.plist"
+}
+plant_launchctl() { # home, launchctl list rows...
+  local home="$1"
+  shift
+  mkdir -p "$home/.local/bin"
+  {
+    printf '%s\n' '#!/bin/bash' '[ "$1" = list ] || exit 0' 'cat <<ROWS' "PID	Status	Label"
+    printf '%s\n' "$@"
+    printf '%s\n' 'ROWS'
+  } >"$home/.local/bin/launchctl"
+  chmod +x "$home/.local/bin/launchctl"
+}
+if [ "$(uname -s)" = Darwin ]; then
+  home=$(new_home launchd-healthy)
+  plant_agent "$home" test.good /bin/sh -c "exec /usr/bin/true --log $home/not-created-yet.log"
+  plant_agent "$home" test.recovered /usr/bin/true
+  plant_agent "$home" test.loggedout /usr/bin/true "--out" "$home/also-not-created"
+  plant_agent "$home" test.optionvalues /usr/bin/true serve --out "$home/no-out" -m "$home/no-model"
+  plant_agent "$home" test.shelloptions /bin/zsh -lc \
+    "test -e $home/optional || exec /usr/bin/true --out $home/no-out -m $home/no-model &gt; $home/no-log 2&gt;&amp;1"
+  plant_agent "$home" test.pipe /bin/sh -c "/usr/bin/true | /usr/bin/tee $home/no-log"
+  plant_agent "$home" test.scriptoption /bin/bash /usr/bin/true -c "$home/no-config"
+  mkdir -p "$home/App Support"
+  : >"$home/App Support/run me.sh"
+  plant_agent "$home" test.spaces /usr/bin/env python3 "$home/App Support/run me.sh"
+  plant_agent "$home" test.quoted /bin/sh -c "exec /bin/sh '$home/App Support/run me.sh'"
+  plant_launchctl "$home" "-	0	test.good" "42	1	test.recovered" "-	-15	test.loggedout"
+  section=$(run_section5 "$home")
+  assert_grep "$section" 'ok    launchd: 9 user agents: no identifiable program, script, or store path is missing, and no failed last run' \
+    "accepts a recovered service, a logout SIGTERM, paths with spaces, and option values, redirections, and pipes naming files not created yet"
+
+  home=$(new_home launchd-broken)
+  plant_agent "$home" test.gone "$home/bin/gone"
+  plant_agent "$home" test.script /bin/bash "$home/gone.sh"
+  plant_agent "$home" org.nix-community.home.waiter /bin/sh -c \
+    "/bin/wait4path /nix/store &amp;&amp; exec /nix/store/00000000000000000000000000000000-gone/bin/tool serve"
+  plant_agent "$home" org.git-scm.git.hourly /nix/store/00000000000000000000000000000000-git/bin/git
+  plant_agent "$home" test.exited /usr/bin/true
+  plant_agent "$home" test.env /usr/bin/env python3 "$home/App Support/gone script.py" --publish
+  plant_agent "$home" test.runjob /usr/bin/true backup "$home/bin/gone-tool" backup
+  plant_agent "$home" test.fallback /bin/zsh -c \
+    "/usr/bin/true has-session 2&gt;/dev/null || /usr/bin/true new-session -x 200 -y 50 $home/gone-run.sh"
+  plant_agent "$home" test.envshell /usr/bin/env bash -c "exec '$home/App Support/gone tool' serve;"
+  plant_agent "$home" org.nix-community.home.runner-up /bin/sh -c \
+    "/bin/wait4path /nix/store &amp;&amp; exec /bin/sh /usr/bin/true $home/go/bin/runner-up serve"
+  plant_agent "$home" org.nix-community.home.sync-forks /bin/sh -c \
+    "/bin/wait4path /nix/store &amp;&amp; exec /bin/sh /usr/bin/true $home/files/bin/sync-forks"
+  mkdir -p "$home/github/.fleet"
+  printf '%s\n' '- name: axi' '  install: "pnpm install"' '- name: runner-up' \
+    '  install: "$HOME/github/.fleet/bin/install-runner-up.sh"' >"$home/github/.fleet/manifest.yaml"
+  plant_launchctl "$home" "-	0	test.gone" "-	1	test.exited"
+  section=$(run_section5 "$home")
+  assert_grep "$section" "FAIL  launchd: test\.gone runs a missing path: $home/bin/gone \(reinstall the tool that owns it, or remove .*test\.gone\.plist\)" \
+    "fails on an agent whose program is gone"
+  assert_grep "$section" "FAIL  launchd: test\.script runs a missing path: $home/gone\.sh" \
+    "fails on an agent whose interpreter exists but whose script is gone"
+  assert_grep "$section" 'FAIL  launchd: org\.nix-community\.home\.waiter runs a missing path: /nix/store/0+-gone/bin/tool \(run: rebuild\)' \
+    "fails on a store path buried in a wait4path wrapper, which would wait forever"
+  assert_grep "$section" "FAIL  launchd: test\.env runs a missing path: $home/App Support/gone script\.py \(reinstall" \
+    "fails on a script behind env and an interpreter, in a path with spaces"
+  assert_grep "$section" "FAIL  launchd: test\.runjob runs a missing path: $home/bin/gone-tool \(reinstall" \
+    "fails on a program passed as argument 2 of a job runner"
+  assert_grep "$section" "FAIL  launchd: test\.fallback runs a missing path: $home/gone-run\.sh \(reinstall" \
+    "fails on a script in the last command of a shell string"
+  assert_grep "$section" "FAIL  launchd: test\.envshell runs a missing path: $home/App Support/gone tool \(reinstall" \
+    "fails on a quoted program in a shell started through env"
+  assert_grep "$section" "FAIL  launchd: org\.nix-community\.home\.runner-up runs a missing path: $home/go/bin/runner-up \(.*syncforks.*run: cd $home/github/runner-up && \\\$HOME/github/\.fleet/bin/install-runner-up\.sh\)" \
+    "names the fleet install, not rebuild, for a missing fleet binary in a wrapper"
+  assert_grep "$section" "FAIL  launchd: org\.nix-community\.home\.sync-forks runs a missing path: $home/files/bin/sync-forks \(reinstall the tool that owns it\)" \
+    "does not suggest rebuild for a missing path outside the store"
+  assert_grep "$section" "FAIL  launchd: org\.git-scm\.git\.hourly .* \(run: git -C $REPO_ROOT maintenance stop\)" \
+    "names git's own command for its maintenance agents, runnable from any directory"
+  assert_grep "$section" 'warn  launchd: test\.exited last exited with status 1' \
+    "warns on a stopped agent whose last run failed"
+  assert_not_grep "$section" 'ok    launchd: [0-9]+ user agents' \
+    "does not report the agents healthy beside a broken one"
+fi
+
+# --- agent memory node ---
+home=$(new_home memory)
+mkdir -p "$home/.local/bin"
+for state in true false; do
+  printf '%s\n' '#!/bin/bash' 'echo "watchdog_ok: true"' "echo 'ok: $state'" >"$home/.local/bin/memos"
+  chmod +x "$home/.local/bin/memos"
+  section=$(run_section5 "$home")
+  if [ "$state" = true ]; then
+    assert_grep "$section" 'ok    agent memory healthy' "accepts a healthy memory node"
+  else
+    assert_grep "$section" 'warn  agent memory reports a problem \(run: memos doctor\)' \
+      "warns when only the overall memory status is false"
+  fi
+done
 
 # --- C++ lint tools (macOS only) ---
 run_section3() {

@@ -6,7 +6,7 @@ bash tests/install_dispatch_test.sh # setup/install.sh detection and dispatch, s
 bash tests/sync_forks_test.sh       # files/bin/sync-forks, sandboxed git fixtures
 bash tests/ic_link_test.sh          # files/bin/ic-link per-tool manual wiring, sandboxed HOME
 bash tests/ic_mcp_test.sh           # files/bin/ic-mcp MCP registration, stub agent CLIs
-bash tests/ic_doctor_test.sh        # files/bin/ic-doctor lint-tool, auth, and cross-tool checks (sections 3, 6, and 7), sandboxed HOME
+bash tests/ic_doctor_test.sh        # files/bin/ic-doctor lint-tool, background-job, auth, and cross-tool checks (sections 3, 5, 6, and 7), sandboxed HOME
 bash tests/ic_workflow_listing_test.sh # files/zsh/ic-workflow.zsh listing commands off a terminal, stub eza
 bash tests/ic_typesafe_wrapper_test.sh # files/zsh/ic-workflow.zsh claude and grok Keychain wrappers, stub security
 bash tests/linux_e2e_docker.sh      # real Linux and WSL install in a container
@@ -135,14 +135,17 @@ It covers: a first run registering all three servers in all five tools with abso
 
 ## ic_doctor_test.sh
 
-Runs the real `files/bin/ic-doctor` against fake `$HOME` directories and asserts only the C++ lint-tool lines of section 3 (cut between the `[3/7]` and `[4/7]` headers, macOS only), section 6 (auth, cut between the `[6/7]` and `[7/7]` headers), and section 7 (cut from the `[7/7]` header).
+Runs the real `files/bin/ic-doctor` against fake `$HOME` directories and asserts only the C++ lint-tool lines of section 3 (cut between the `[3/7]` and `[4/7]` headers, macOS only), the sync-result, launchd, and memory lines of section 5 (cut between the `[5/7]` and `[6/7]` headers), section 6 (auth, cut between the `[6/7]` and `[7/7]` headers), and section 7 (cut from the `[7/7]` header).
 The other sections still run against the fake `HOME` and the host, and may FAIL there; that is expected and not asserted.
 The suite unsets `XDG_CONFIG_HOME` so the Muse check resolves its config directory under the fake `HOME` rather than the real one.
-There are two stubs, both planted inside the fake `HOME` on the PATH `ic-doctor` builds for itself (`ic_default_path`): a fake `grok` executable that prints a version line, at `~/.local/bin/grok` or `~/go/bin/grok`, and a fake `quota-axi` at `~/.local/bin/quota-axi` that prints either a readable quota row or attention lines only, so section 6 needs no live provider.
+There are four stubs, all planted inside the fake `HOME` on the PATH `ic-doctor` builds for itself (`ic_default_path`): a fake `grok` executable that prints a version line, at `~/.local/bin/grok` or `~/go/bin/grok`, and a fake `quota-axi` at `~/.local/bin/quota-axi` that prints either a readable quota row or attention lines only, so section 6 needs no live provider, a fake `launchctl` at `~/.local/bin/launchctl` that prints a fixed job list, and a fake `memos` at `~/.local/bin/memos` that prints a fixed status.
 That PATH also includes host directories outside the fake `HOME`, so a real `grok` installed somewhere like `/opt/homebrew/bin` on the host would show up as a second copy; the suite does not mask that.
 
 It covers:
 
+- the last real sync run: failed forks are a FAIL naming them and never also an `ok`, a later dry run in the same or a newer log does not hide them, a later clean run is `ok`, a run that stopped on a manifest `ERROR` is a FAIL, and a run with no end line is a `warn`; a fork whose reinstall failed gets its install command, and every other failure gets `syncforks`
+- user launchd agents (macOS only): a missing program, a missing script behind an interpreter or `env`, a missing program passed to a job runner, a missing path in the last command of a shell string (quoted or not), and a missing Nix store path inside a `wait4path` wrapper are each a FAIL with its fix, which is `rebuild` only for a store path and the manifest's install command for a fleet binary in `~/go/bin`; a stopped agent whose last run failed is a `warn`; a running agent that failed earlier, a logout `SIGTERM`, existing paths with spaces, and paths right after an option flag, redirections, and pipe targets naming files not created yet are all accepted
+- `memos status` reporting `ok: false`: `warn`, even beside other `ok` fields
 - a `quota-axi` quota row carrying a numeric percentage: the section 6 claude quota read reports `ok`
 - attention lines alone, whose third field is a word such as `stale` or `headroom_unknown`: `warn`, and never `ok`; this pair holds the regression where the check grepped for `,fresh,`, which only the `--full` output emits, so it warned on every healthy run
 - `~/AGENTS.md` linked to the tool-neutral `agents/AGENTS.md`: `ok`, with no FAIL on the cross-tool chain, and the `Default development system` routing section verified in that file rather than only in Claude's, since it is what Codex now loads; a neutral manual that has lost the section is a FAIL beside a still-`ok` `CLAUDE.md`

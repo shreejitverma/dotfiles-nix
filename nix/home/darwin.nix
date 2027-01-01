@@ -52,7 +52,18 @@ in
       source = config.lib.file.mkOutOfStoreSymlink
         "/opt/homebrew/opt/llvm/bin/${baseNameOf name}";
     });
-  home.sessionPath = [ "${config.home.homeDirectory}/.local/share/ic/llvm-tools" ];
+
+  # mise (Homebrew, host.nix) switches Node per repo from .nvmrc,
+  # .node-version, and .tool-versions; Python stays with uv, so only Node's
+  # idiomatic files are honored. Interactive zsh activates mise in
+  # ic-workflow.zsh; the shims cover agents and scripts, which never run the
+  # prompt hook. With no global version set, a shim outside a pinned repo
+  # falls through to Homebrew's node, where the global npm packages live.
+  home.sessionVariables.MISE_IDIOMATIC_VERSION_FILE_ENABLE_TOOLS = "node";
+  home.sessionPath = [
+    "${config.home.homeDirectory}/.local/share/ic/llvm-tools"
+    "${config.home.homeDirectory}/.local/share/mise/shims"
+  ];
 
   # Enforce signing only here: the signing key (~/.ssh/id_ed25519_signing,
   # generated manually on this Mac and registered on GitHub) is machine-local,
