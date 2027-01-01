@@ -38,9 +38,9 @@
 #     for a fork whose reinstall failed, FAIL on a run that stopped on a
 #     manifest error, and never report a cut-off run as healthy
 #   - on macOS, FAIL on a user launchd agent whose program, script, or Nix store
-#     path is gone wherever it sits in the arguments or the wrapped command,
-#     never on an option's value, and warn on one that is stopped after a
-#     failed run
+#     path is gone and can be identified in the arguments or the wrapped
+#     command, never on a path right after an option flag unless it is a store
+#     path, and warn on one that is stopped after a failed run
 #   - warn, without failing, when memos reports the memory node unhealthy
 #   - report the section 6 claude quota read as ok only for a real quota row
 #     with a numeric percentage, and warn on attention lines alone
@@ -760,7 +760,7 @@ if [ "$(uname -s)" = Darwin ]; then
   plant_agent "$home" test.quoted /bin/sh -c "exec /bin/sh '$home/App Support/run me.sh'"
   plant_launchctl "$home" "-	0	test.good" "42	1	test.recovered" "-	-15	test.loggedout"
   section=$(run_section5 "$home")
-  assert_grep "$section" 'ok    launchd: 9 user agents have their programs and no failed last run' \
+  assert_grep "$section" 'ok    launchd: 9 user agents: no identifiable program, script, or store path is missing, and no failed last run' \
     "accepts a recovered service, a logout SIGTERM, paths with spaces, and option values, redirections, and pipes naming files not created yet"
 
   home=$(new_home launchd-broken)

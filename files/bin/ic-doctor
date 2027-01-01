@@ -10,8 +10,9 @@
 #      every skill under files/skills in this checkout
 #   5. the daily sync-forks schedule (launchd agent on macOS, systemd user
 #      timer on Linux), the result of the last real fleet sync run, every user
-#      launchd agent's program path and last exit status (macOS), and the
-#      agent memory node where memos is installed (warn only)
+#      launchd agent's identifiable program, script, and Nix store paths and
+#      last exit status (macOS), and the agent memory node where memos is
+#      installed (warn only)
 #   6. auth (gh, quota-axi keychain access)
 #   7. cross-tool defaults (~/AGENTS.md chain, codex AGENTS.md and skills,
 #      grok AGENTS.md / agent definitions / skills / binary,
@@ -278,7 +279,9 @@ launchd_arg() { # plist, key path
 }
 
 # A positional word names a program or script, which must exist. An option's
-# value or a redirection target can name a file the job creates.
+# value or a redirection target can name a file the job creates. Whether a flag
+# takes a value cannot be known here, so a path right after any flag is not
+# checked: a missing script in `python3 -u /script.py` goes unreported.
 launchd_is_positional_path() { # word, previous word
   [[ "$1" == /* && "$2" != -* && "$2" != *[\<\>] ]]
 }
@@ -358,7 +361,7 @@ check_launchd_agents() {
       broken=$((broken + 1))
     fi
   done
-  [ "$total" -eq 0 ] || [ "$broken" -gt 0 ] || ok "launchd: $total user agents have their programs and no failed last run"
+  [ "$total" -eq 0 ] || [ "$broken" -gt 0 ] || ok "launchd: $total user agents: no identifiable program, script, or store path is missing, and no failed last run"
 }
 [ "$TARGET" = darwin ] && check_launchd_agents
 
