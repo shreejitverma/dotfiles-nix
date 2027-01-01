@@ -257,6 +257,9 @@
       "alt-tab"
       "codex"
       "copilot-cli"
+      # Google Cloud login for the google-ultra skill: Colab and Gemini
+      # Notebook both read its application-default credential.
+      "gcloud-cli"
       "tailscale-app"
       "iterm2"
       "utm"

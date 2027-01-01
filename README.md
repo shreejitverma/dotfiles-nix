@@ -293,6 +293,8 @@ Python tools are uv tools installed from their clones, both the owner's own repo
 - `diskguard` (`uv tool install --reinstall .`, reinstalled after each pull, since its launchd sweeps run the installed copy)
 - `ismet` (`uv tool install --reinstall --editable .`, so a pull is live at once)
 
+One uv tool comes from PyPI instead of a clone: `uv tool install google-colab-cli` provides `colab`, which the `google-ultra` skill uses; update it with `uv tool upgrade google-colab-cli`.
+
 `firstmate` is pure shell and is entered through the `firstmate` function in `files/zsh/ic-workflow.zsh`.
 `axi` ships no daily-use binary; it contributes its skill and SDK source.
 `wheelhouse` runs entirely on GitHub Actions inside the fork; nothing is built locally.
@@ -320,8 +322,9 @@ Skills owned by this repo rather than a tool fork live in `files/skills/`, and e
 - `diskguard` teaches the disk-space tool by risk: status, report, and worktree verdicts freely; sweeps and archives only on request and after a dry run.
 - `ismet` covers quotes, bars, and venue calendars through the owner's market interface, and keeps agents off the order path, the kill switch, and live venues unless asked.
 - `or-tools` routes optimization problems to the right OR-Tools solver through the `ortools` wheel, with the fleet clone as a local docs and examples mirror.
+- `google-ultra` opens the rest of the Google AI Ultra plan to every agent (images, video and audio, grounded search, Colab GPUs, Gemini Notebook) through official surfaces only, and lists the retired and account-risking ones to avoid.
 
-The eleven other than `ship`, `rust-engineering`, `runner-up`, `diskguard`, `ismet`, and `or-tools` are adapted from [ECC](https://github.com/affaan-m/ecc) under the MIT License; `files/skills/THIRD_PARTY_NOTICES.md` maps each to its source.
+The eleven other than `ship`, `rust-engineering`, `runner-up`, `diskguard`, `ismet`, `or-tools`, and `google-ultra` are adapted from [ECC](https://github.com/affaan-m/ecc) under the MIT License; `files/skills/THIRD_PARTY_NOTICES.md` maps each to its source.
 
 **4. Daily sync.**
 `files/bin/sync-forks` reads the fleet manifest (`~/github/.fleet/manifest.yaml`, the single source of truth for the repo list, maintained outside this repo), re-asserts commit identity, and fast-forwards each `sync: true` fork's default branch from upstream; `sync: false` forks are only fetched and measured.
