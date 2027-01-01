@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# rust-setup: bring the Rust toolchains and cargo tools to the state this setup
+# expects. Idempotent: rerun it any time, and once after moving to a new machine.
+#
+#   rust-setup            install what is missing and update stable and nightly
+#   rust-setup --check    report only; exit 1 when something is missing
+#
+# rustup comes from nix/home/common.nix and most cargo tools from nix/host.nix.
+# This script owns only what neither can declare: toolchain components, targets,
+# and the tools Homebrew does not package. A project's own rust-toolchain.toml
+# still decides which compiler that project uses.
+set -uo pipefail
+
+STABLE_COMPONENTS="rustfmt clippy rust-analyzer rust-src llvm-tools"
+NIGHTLY_COMPONENTS="miri rust-src llvm-tools rustfmt clippy"
+TARGETS="x86_64-unknown-linux-gnu wasm32-unknown-unknown"
+# crate:binary pairs, installed only as prebuilt binaries, never built from source.
+CRATES="cargo-machete:cargo-machete cargo-semver-checks:cargo-semver-checks tokio-console:tokio-console evcxr_repl:evcxr"
+
+case "${1:-}" in
+  "") CHECK=0 ;;
+  --check) CHECK=1 ;;
+  -h | --help) sed -n '2,13s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"; exit 0 ;;
+  *) echo "rust-setup: unknown argument: $1 (try --help)" >&2; exit 2 ;;
+esac
+
+PATH="$PATH:$HOME/.cargo/bin"
+# Querying a missing toolchain makes rustup download it, which --check must not
+# do and which leaves no default toolchain. Only the explicit installs below do.
+export RUSTUP_AUTO_INSTALL=0
+failed=0
+missing() { printf 'missing  %s\n' "$*"; failed=1; }
+
+if ! command -v rustup >/dev/null 2>&1; then
+  echo "rust-setup: rustup not found (run: rebuild)" >&2
+  exit 1
+fi
+if ! command -v cargo-binstall >/dev/null 2>&1; then
+  echo "rust-setup: cargo-binstall not found (macOS: run rebuild; elsewhere install cargo-binstall first)" >&2
+  exit 1
+fi
+
+if [ "$CHECK" -eq 0 ]; then
+  for toolchain in stable nightly; do
+    rustup toolchain install "$toolchain" --profile minimal --no-self-update || failed=1
+  done
+  # rustup sets a default only when it installs the first toolchain itself.
+  rustup default >/dev/null 2>&1 || rustup default stable || failed=1
+  # Word splitting is intended: each list is a set of separate arguments.
+  # shellcheck disable=SC2086
+  rustup component add --toolchain stable $STABLE_COMPONENTS || failed=1
+  # shellcheck disable=SC2086
+  rustup component add --toolchain nightly $NIGHTLY_COMPONENTS || failed=1
+  # shellcheck disable=SC2086
+  rustup target add --toolchain stable $TARGETS || failed=1
+  for pair in $CRATES; do
+    command -v "${pair#*:}" >/dev/null 2>&1 && continue
+    # --force: an install record can outlive a deleted binary.
+    cargo-binstall --disable-strategies compile --force --no-confirm --disable-telemetry "${pair%%:*}" || failed=1
+  done
+  [ "$failed" -eq 0 ] || echo "rust-setup: a step above failed" >&2
+fi
+
+check_installed() { # toolchain, kind, names
+  local toolchain="$1" kind="$2" name have
+  have=$(rustup "$kind" list --toolchain "$toolchain" --installed 2>/dev/null)
+  for name in $3; do
+    grep -qE "^$name(-|\$)" <<<"$have" || missing "$toolchain $kind $name"
+  done
+}
+rustup default >/dev/null 2>&1 || missing "default toolchain"
+check_installed stable component "$STABLE_COMPONENTS"
+check_installed nightly component "$NIGHTLY_COMPONENTS"
+check_installed stable target "$TARGETS"
+for pair in $CRATES; do
+  command -v "${pair#*:}" >/dev/null 2>&1 || missing "${pair#*:}"
+done
+
+if [ "$failed" -eq 0 ]; then
+  echo "rust-setup: ok, $(rustup run stable rustc --version)"
+elif [ "$CHECK" -eq 1 ]; then
+  echo "rust-setup: run rust-setup to install what is missing" >&2
+fi
+exit "$failed"

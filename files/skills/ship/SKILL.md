@@ -51,7 +51,7 @@ Use the specialized tools instead of ad hoc equivalents:
 Load the engineering skills where they apply:
 
 - `search-first` before writing a new utility, parser, or dependency.
-- `cpp-coding-standards` and `cpp-testing` for C++, `python-testing` for Python, `mle-workflow` for models, signals, and feature pipelines, `data-backfill` for bulk data movement.
+- `cpp-coding-standards` and `cpp-testing` for C++, `python-testing` for Python, `rust-engineering` for Rust, `mle-workflow` for models, signals, and feature pipelines, `data-backfill` for bulk data movement.
 - `perf-loop` for any performance claim, and `decision-ledger` when running many variants of an experiment.
 - `loop-design-check` before handing a repeating task to an unattended agent loop.
 

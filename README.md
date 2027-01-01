@@ -55,7 +55,7 @@ The goal is to provide a reusable foundation that you can make your own.
 - `nix/home/` - the layers those entry points compose: `dotfiles.nix` (the one definition of where this checkout lives, read by all of the below), `common.nix` (cross-platform), `desktop.nix` (fonts and linked app configs), `darwin.nix`, `linux.nix`, `wsl.nix`
 - `files/.config/wezterm/wezterm.lua` - WezTerm config linked into place
 - `files/.config/herdr/config.toml` - herdr config linked into place
-- `files/bin/` - personal scripts kept on `PATH`, including `sync-forks` (daily fork sync), `ic-link` (symlink farm), and `ic-doctor` (health check)
+- `files/bin/` - personal scripts kept on `PATH`, including `sync-forks` (daily fork sync), `rust-setup` (Rust toolchains and cargo tools), `ic-link` (symlink farm), and `ic-doctor` (health check)
 - `files/skills/` - agent skills owned by this repo (`ship` plus the engineering skills listed under Agent skills below); `setup/lib/skills.sh` finds them
 - `files/zsh/ic-workflow.zsh` - IC workflow shell config sourced by zsh
 - `tests/` - regression tests for the bootstrap scripts, the fork sync script, and the Linux end-to-end install
@@ -312,7 +312,8 @@ A skill's name does not have to match its repo: `lavish` comes from `lavish-axi`
 Skills owned by this repo rather than a tool fork live in `files/skills/`, and every directory there with a `SKILL.md` is linked and checked automatically, so adding one needs no list edit:
 
 - `ship` encodes the end-to-end quality loop below as an invocable skill.
-- `cpp-coding-standards`, `cpp-testing`, `python-testing`, `perf-loop`, `silent-failure-hunt`, and `search-first` cover C++ and Python engineering, including hot-path rules and measured optimization.
+- `cpp-coding-standards`, `cpp-testing`, `python-testing`, `rust-engineering`, `perf-loop`, `silent-failure-hunt`, and `search-first` cover C++, Python, and Rust engineering, including hot-path rules and measured optimization.
+  `rust-engineering` also carries a project template for `cargo generate`.
 - `mle-workflow`, `data-backfill`, and `decision-ledger` cover research, ML, and data pipelines: point-in-time correctness, provable backfills, and experiment ledgers that survive selection bias.
 - `loop-design-check` reviews autonomous agent loops (overnight `gnhf` runs, green-keepers) before they run unattended, and `learn-eval` promotes a recurring lesson into a new skill behind a quality gate, complementing `stow`, which saves notes but never writes skills.
 - `runner-up` teaches agents to read the self-hosted GitHub Actions runner coordinator (status, usage, check-config), write `runs-on` lines for its pools, size pools from readings, and borrow a fresh macOS VM, and to report plainly when no setup exists instead of creating one unasked.
@@ -320,7 +321,7 @@ Skills owned by this repo rather than a tool fork live in `files/skills/`, and e
 - `ismet` covers quotes, bars, and venue calendars through the owner's market interface, and keeps agents off the order path, the kill switch, and live venues unless asked.
 - `or-tools` routes optimization problems to the right OR-Tools solver through the `ortools` wheel, with the fleet clone as a local docs and examples mirror.
 
-The eleven other than `ship`, `runner-up`, `diskguard`, `ismet`, and `or-tools` are adapted from [ECC](https://github.com/affaan-m/ecc) under the MIT License; `files/skills/THIRD_PARTY_NOTICES.md` maps each to its source.
+The eleven other than `ship`, `rust-engineering`, `runner-up`, `diskguard`, `ismet`, and `or-tools` are adapted from [ECC](https://github.com/affaan-m/ecc) under the MIT License; `files/skills/THIRD_PARTY_NOTICES.md` maps each to its source.
 
 **4. Daily sync.**
 `files/bin/sync-forks` reads the fleet manifest (`~/github/.fleet/manifest.yaml`, the single source of truth for the repo list, maintained outside this repo), re-asserts commit identity, and fast-forwards each `sync: true` fork's default branch from upstream; `sync: false` forks are only fetched and measured.
@@ -416,6 +417,7 @@ This is the full map; if something is installed and not listed here, it is unman
 | System config | `nix/host.nix` | `starship`; the Homebrew formulas and casks installed on request on this machine, with the taps they need, grouped and commented by purpose in `homebrew.brews` and `homebrew.casks` (including `herdr`, `node`, `go`, `gh`, the C++ toolchain with keg-only `llvm`, `llama.cpp`, `rclone`, `apfel` with its login service, and `openai/tools/tart` for runner-up's VMs), except those the "Manual installs" row names; macOS defaults, Touch ID for sudo, and the application firewall |
 | User packages | `nix/home/common.nix` `home.packages` | `git curl wget jq fd fastfetch ripgrep killall lazygit tree bun rustup zip unzip just dust duf procs sd btop tokei tealdeer uv ruff difftastic` |
 | Managed Python | `nix/home/common.nix` `home.activation.uvPython` | CPython 3.13 through `uv python install 3.13`, linked as `~/.local/bin/python3.13` only (no `--default`), for `ic-mcp`'s config reader and Python MCP servers |
+| Rust | `rustup` from `nix/home/common.nix`, cargo tools in `nix/host.nix`, and `files/bin/rust-setup` | stable and nightly toolchains with their components and targets, plus the tools Homebrew lacks (`cargo-machete`, `cargo-semver-checks`, `tokio-console`, `evcxr`) in `~/.cargo/bin`; `rust-setup --check` reports what is missing |
 | User programs | `nix/home/common.nix` `programs.*` | `git`+`delta`, `starship`, `bat`, `fzf`, `zoxide`, `atuin`, `direnv`, `zsh`, `eza` |
 | C++ lint tools | `nix/home/darwin.nix` `home.file` | links to Homebrew LLVM's `clang-format`, `clang-tidy`, `run-clang-tidy`, `clang-apply-replacements`, `git-clang-format` in `~/.local/share/ic/llvm-tools`, on `PATH` without shadowing Apple `clang` |
 | Desktop layer | `nix/home/desktop.nix` | fonts (Hack Nerd Font, Roboto, Noto, Font Awesome) and the linked WezTerm and herdr configs |
@@ -454,6 +456,7 @@ Then the apps and build tools the toolchain needs, which the base config does no
 ```bash
 brew install --cask google-chrome   # required by chrome-devtools-axi
 npm install -g pnpm             # build tool for all the Node forks
+rust-setup                      # Rust toolchains, components, targets, and the cargo tools Homebrew lacks
 ```
 
 And the AI coding tools themselves:
@@ -628,7 +631,8 @@ It also copies machine identities, so the old Mac must not keep running the same
 4. Run `ic-doctor`, and clear every FAIL in its background-jobs section.
    `org.git-scm.git.*` agents left by `git maintenance start` name a store path that no longer exists; `git -C ~/github/dotfiles-nix maintenance stop` removes them (git refuses the command outside a repository).
 5. Reinstall `node_modules` in clones that run scheduled jobs, since a migration can leave them out.
-6. Reboot once and run `ic-doctor` again, which proves the Nix volume mounts before the agents need it.
+6. Run `rust-setup`, which restores the Rust toolchain components, targets, and tools.
+7. Reboot once and run `ic-doctor` again, which proves the Nix volume mounts before the agents need it.
 
 ### Maintenance: adding a new tool to the rotation
 
