@@ -14,7 +14,7 @@ set -uo pipefail
 STABLE_COMPONENTS="rustfmt clippy rust-analyzer rust-src llvm-tools"
 NIGHTLY_COMPONENTS="miri rust-src llvm-tools rustfmt clippy"
 TARGETS="x86_64-unknown-linux-gnu wasm32-unknown-unknown"
-# crate:binary pairs, installed as prebuilt binaries when upstream ships them.
+# crate:binary pairs, installed only as prebuilt binaries, never built from source.
 CRATES="cargo-machete:cargo-machete cargo-semver-checks:cargo-semver-checks tokio-console:tokio-console evcxr_repl:evcxr"
 
 case "${1:-}" in
@@ -56,7 +56,7 @@ if [ "$CHECK" -eq 0 ]; then
   for pair in $CRATES; do
     command -v "${pair#*:}" >/dev/null 2>&1 && continue
     # --force: an install record can outlive a deleted binary.
-    cargo-binstall --force --no-confirm --disable-telemetry "${pair%%:*}" || failed=1
+    cargo-binstall --disable-strategies compile --force --no-confirm --disable-telemetry "${pair%%:*}" || failed=1
   done
   [ "$failed" -eq 0 ] || echo "rust-setup: a step above failed" >&2
 fi
