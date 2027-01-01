@@ -143,8 +143,8 @@ That PATH also includes host directories outside the fake `HOME`, so a real `gro
 
 It covers:
 
-- the newest sync run: failed forks are a FAIL naming them and never also an `ok`, a later clean run is `ok`, and a run with no end line is a `warn`
-- user launchd agents (macOS only): a missing program, a missing script behind an interpreter, and a missing Nix store path inside a `wait4path` wrapper are each a FAIL with the command that fixes it; a stopped agent whose last run failed is a `warn`; a running agent that failed earlier, a logout `SIGTERM`, and arguments naming files not created yet are all accepted
+- the last real sync run: failed forks are a FAIL naming them and never also an `ok`, a later dry run in the same or a newer log does not hide them, a later clean run is `ok`, a run that stopped on a manifest `ERROR` is a FAIL, and a run with no end line is a `warn`; a fork whose reinstall failed gets its install command, and every other failure gets `syncforks`
+- user launchd agents (macOS only): a missing program, a missing script behind an interpreter or `env`, a missing program passed to a job runner, a missing path in the last command of a shell string (quoted or not), and a missing Nix store path inside a `wait4path` wrapper are each a FAIL with its fix, which is `rebuild` only for a store path and the manifest's install command for a fleet binary in `~/go/bin`; a stopped agent whose last run failed is a `warn`; a running agent that failed earlier, a logout `SIGTERM`, existing paths with spaces, and option values, redirections, and pipe targets naming files not created yet are all accepted
 - `memos status` reporting `ok: false`: `warn`, even beside other `ok` fields
 - a `quota-axi` quota row carrying a numeric percentage: the section 6 claude quota read reports `ok`
 - attention lines alone, whose third field is a word such as `stale` or `headroom_unknown`: `warn`, and never `ok`; this pair holds the regression where the check grepped for `,fresh,`, which only the `--full` output emits, so it warned on every healthy run

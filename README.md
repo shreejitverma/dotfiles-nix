@@ -418,7 +418,7 @@ This is the full map; if something is installed and not listed here, it is unman
 | User programs | `nix/home/common.nix` `programs.*` | `git`+`delta`, `starship`, `bat`, `fzf`, `zoxide`, `atuin`, `direnv`, `zsh`, `eza` |
 | C++ lint tools | `nix/home/darwin.nix` `home.file` | links to Homebrew LLVM's `clang-format`, `clang-tidy`, `run-clang-tidy`, `clang-apply-replacements`, `git-clang-format` in `~/.local/share/ic/llvm-tools`, on `PATH` without shadowing Apple `clang` |
 | Desktop layer | `nix/home/desktop.nix` | fonts (Hack Nerd Font, Roboto, Noto, Font Awesome) and the linked WezTerm and herdr configs |
-| Manual installs | `brew` or vendor apps (not declared in nix) | Google Chrome (required by chrome-devtools-axi) and OrbStack, both installed from their vendors, so Homebrew has no record to declare; formulas pulled in by hand and not listed in `nix/host.nix` |
+| Manual installs | `brew` or vendor apps (not declared in nix) | Google Chrome (required by chrome-devtools-axi) and OrbStack, both installed from their vendors, so Homebrew has no record to declare; the `gemini-cli` formula; any other formula pulled in by hand and not listed in `nix/host.nix` |
 | npm globals | `npm install -g` | `pnpm` (build tool for all Node forks) |
 | Native installers | vendor scripts | `claude` (Claude Code, `curl -fsSL https://claude.ai/install.sh \| bash`); `grok` (xAI Grok Build, `curl -fsSL https://x.ai/cli/install.sh \| bash`, binary at `~/.local/bin/grok`) |
 | Go builds | `sync-forks` / manual | `no-mistakes`, `treehouse`, `runner-up` into `~/go/bin` |
@@ -447,10 +447,10 @@ exec zsh                        # pick up the new environment
 On Linux or WSL the same first command applies, and `setup/install.sh` dispatches to the Home Manager path instead.
 On Windows, run `powershell -ExecutionPolicy Bypass -File setup\windows.ps1` first; it prepares WSL2 and runs the Linux bootstrap inside it.
 
-Then the runtimes and apps the toolchain needs, which the base config does not install:
+Node, Go, the GitHub CLI, and the Codex CLI are declared in `nix/host.nix`, so the activation above already installed them on macOS.
+Then the apps and build tools the toolchain needs, which the base config does not install:
 
 ```bash
-brew install node go gh         # Node (primary), Go, GitHub CLI
 brew install --cask google-chrome   # required by chrome-devtools-axi
 npm install -g pnpm             # build tool for all the Node forks
 ```
@@ -459,7 +459,6 @@ And the AI coding tools themselves:
 
 ```bash
 curl -fsSL https://claude.ai/install.sh | bash   # Claude Code -> ~/.local/bin/claude
-brew install --cask codex                        # Codex CLI
 curl -fsSL https://x.ai/cli/install.sh | bash    # Grok Build (xAI) -> ~/.local/bin/grok
 brew install gemini-cli                          # Gemini CLI (Google); owns ~/.gemini, which ic-link links into
 ```
@@ -603,7 +602,7 @@ npx skills add <owner>/<repo> --skill <name> -g   # -g = all projects (~/.claude
 ic-doctor
 ```
 
-`ic-doctor` (in `files/bin`, already on `PATH`) is a read-only check with seven sections: this checkout's path against the `dotfilesDir` declared in the entry module for the detected platform, plus the app-config symlinks and shell hook that path feeds; every fork's clone, remotes, branch, and cleanliness; every binary's presence and `--version`, plus on macOS the linked C++ lint tools (a warning, since only C++ work needs them); every skill symlink in both directories; the daily sync schedule (launchd agent on macOS, systemd user timer on Linux) and the result of its newest run, where a failed fork is a FAIL, plus every user launchd agent on macOS (a missing program, script, or Nix store path is a FAIL, a failed last run a warning) and, where `memos` is installed, the agent memory node (a warning); `gh` plus quota-axi auth; and the cross-tool default chain (`~/AGENTS.md` and the tool-neutral manual behind it, codex `AGENTS.md` and skills, Grok's separate `AGENTS.md`, skills, and agent definitions, plus the `grok` binary resolving to `~/.local/bin/grok` with no second copy on `PATH`, Gemini's `~/.gemini/AGENTS.md` with the `context.fileName` entry that loads it, and Muse's native `AGENTS.md`), ending with `ic-mcp --check` for every MCP server registered in every installed agent tool.
+`ic-doctor` (in `files/bin`, already on `PATH`) is a read-only check with seven sections: this checkout's path against the `dotfilesDir` declared in the entry module for the detected platform, plus the app-config symlinks and shell hook that path feeds; every fork's clone, remotes, branch, and cleanliness; every binary's presence and `--version`, plus on macOS the linked C++ lint tools (a warning, since only C++ work needs them); every skill symlink in both directories; the daily sync schedule (launchd agent on macOS, systemd user timer on Linux) and the result of its last real run (dry runs are ignored), where a failed fork or an unreadable manifest is a FAIL, plus every user launchd agent on macOS (a missing program, script, or Nix store path is a FAIL, a failed last run a warning) and, where `memos` is installed, the agent memory node (a warning); `gh` plus quota-axi auth; and the cross-tool default chain (`~/AGENTS.md` and the tool-neutral manual behind it, codex `AGENTS.md` and skills, Grok's separate `AGENTS.md`, skills, and agent definitions, plus the `grok` binary resolving to `~/.local/bin/grok` with no second copy on `PATH`, Gemini's `~/.gemini/AGENTS.md` with the `context.fileName` entry that loads it, and Muse's native `AGENTS.md`), ending with `ic-mcp --check` for every MCP server registered in every installed agent tool.
 A `~/.grok/AGENTS.md` or `~/.gemini/AGENTS.md` that points anywhere other than its own tool's manual is a FAIL naming the actual target, reported whether or not that manual or the agents repo exists, because one tool silently loading another tool's operating manual is the fault this layer exists to prevent.
 A `~/AGENTS.md` still resolving to `~/.claude/CLAUDE.md` while the neutral build exists is the same FAIL; that target is only `ok` when the agents repo is absent, since there is then no neutral manual to point at.
 Agent definitions are optional: an agents repo with no `grok/agents/*.md` is only a warning, while a definition that exists but is not linked is a FAIL.
@@ -624,6 +623,7 @@ It also copies machine identities, so the old Mac must not keep running the same
    Two machines sharing one Tailscale node key or one runner identity conflict.
 2. On the new Mac, run `bash setup/install.sh`, which reinstalls Determinate Nix and activates this configuration.
 3. Run `syncforks`: its login run may have fired before the activation and failed for every fork.
+   A fork whose install command failed is the exception: its branch has already moved, so another `syncforks` skips the install; run the command `ic-doctor` names in that clone first.
 4. Run `ic-doctor`, and clear every FAIL in its background-jobs section.
    `org.git-scm.git.*` agents left by `git maintenance start` name a store path that no longer exists; `git maintenance stop` removes them.
 5. Reinstall `node_modules` in clones that run scheduled jobs, since a migration can leave them out.
