@@ -87,7 +87,8 @@ colab --auth=adc stop -s job
   If one is killed, find its VM with `colab --auth=adc sessions` and stop it with `colab --auth=adc stop -s <name>`, using the endpoint when the name shows as `?`.
 - `--timeout` is the longest silence allowed, and its default of 30 seconds aborts a quiet download or epoch.
 - In `run`, put colab's own options first, then `--`, then the script path and its arguments.
-  Without `--`, colab takes any option it knows (`--timeout`, `--gpu`, `--tpu`, `--keep`, `--env`, `--high-mem`, `-s`) even after the path, whatever its `--help` says: a script's own `--keep` never reaches it and leaves the VM running.
+  Without `--`, colab takes any option it knows (`--timeout`, `--gpu`, `--tpu`, `--keep`, `--high-mem`, `-s`) even after the path, whatever its `--help` says: a script's own `--keep` never reaches it and leaves the VM running.
+  `--env` is the exception: colab takes it even after `--`, as `KEY=VALUE` for the script's environment, so rename a script's own `--env` option or have the script read an environment variable.
 - `exec` passes no arguments to the script; use `--env KEY=VALUE` instead.
 - `--gpu` accepts only `T4`, `L4`, `G4`, `A100`, or `H100`, and rejects anything else.
 - Start with T4 or L4, and ask the user before an A100, an H100, a TPU, or any run expected to last over an hour.
