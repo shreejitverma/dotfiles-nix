@@ -293,6 +293,8 @@ Python tools are uv tools installed from their clones, both the owner's own repo
 - `diskguard` (`uv tool install --reinstall .`, reinstalled after each pull, since its launchd sweeps run the installed copy)
 - `ismet` (`uv tool install --reinstall --editable .`, so a pull is live at once)
 
+One uv tool comes from PyPI instead of a clone: `uv tool install google-colab-cli` provides `colab`, which the `google-ultra` skill uses; update it with `uv tool upgrade google-colab-cli`.
+
 `firstmate` is pure shell and is entered through the `firstmate` function in `files/zsh/ic-workflow.zsh`.
 `axi` ships no daily-use binary; it contributes its skill and SDK source.
 `wheelhouse` runs entirely on GitHub Actions inside the fork; nothing is built locally.
@@ -320,8 +322,9 @@ Skills owned by this repo rather than a tool fork live in `files/skills/`, and e
 - `diskguard` teaches the disk-space tool by risk: status, report, and worktree verdicts freely; sweeps and archives only on request and after a dry run.
 - `ismet` covers quotes, bars, and venue calendars through the owner's market interface, and keeps agents off the order path, the kill switch, and live venues unless asked.
 - `or-tools` routes optimization problems to the right OR-Tools solver through the `ortools` wheel, with the fleet clone as a local docs and examples mirror.
+- `google-ultra` opens the rest of the Google AI Ultra plan to every agent (images, video and audio, grounded search, Colab GPUs, Gemini Notebook) through official surfaces only, and lists the retired and account-risking ones to avoid.
 
-The eleven other than `ship`, `rust-engineering`, `runner-up`, `diskguard`, `ismet`, and `or-tools` are adapted from [ECC](https://github.com/affaan-m/ecc) under the MIT License; `files/skills/THIRD_PARTY_NOTICES.md` maps each to its source.
+The eleven other than `ship`, `rust-engineering`, `runner-up`, `diskguard`, `ismet`, `or-tools`, and `google-ultra` are adapted from [ECC](https://github.com/affaan-m/ecc) under the MIT License; `files/skills/THIRD_PARTY_NOTICES.md` maps each to its source.
 
 **4. Daily sync.**
 `files/bin/sync-forks` reads the fleet manifest (`~/github/.fleet/manifest.yaml`, the single source of truth for the repo list, maintained outside this repo), re-asserts commit identity, and fast-forwards each `sync: true` fork's default branch from upstream; `sync: false` forks are only fetched and measured.
@@ -423,9 +426,10 @@ This is the full map; if something is installed and not listed here, it is unman
 | Desktop layer | `nix/home/desktop.nix` | fonts (Hack Nerd Font, Roboto, Noto, Font Awesome) and the linked WezTerm and herdr configs |
 | Manual installs | `brew` or vendor apps (not declared in nix) | Google Chrome (required by chrome-devtools-axi) and OrbStack, both installed from their vendors, so Homebrew has no record to declare; the `gemini-cli` formula; the `claude-code` cask, a stale duplicate of the vendor-installed `claude` below, so remove it rather than declare it; the formulas `git`, `git-lfs`, `jq`, `curl`, and `zsh`, which the Nix layer provides; and the libraries and build dependencies `icu4c@78`, `libgit2`, `shared-mime-info`, `gobject-introspection`, and `desktop-file-utils`, which nothing calls by name |
 | npm globals | `npm install -g` | `pnpm` (build tool for all Node forks) |
-| Native installers | vendor scripts | `claude` (Claude Code, `curl -fsSL https://claude.ai/install.sh \| bash`); `grok` (xAI Grok Build, `curl -fsSL https://x.ai/cli/install.sh \| bash`, binary at `~/.local/bin/grok`) |
+| Native installers | vendor scripts | `claude` (Claude Code, `curl -fsSL https://claude.ai/install.sh \| bash`); `grok` (xAI Grok Build, `curl -fsSL https://x.ai/cli/install.sh \| bash`, binary at `~/.local/bin/grok`); `agy` (Google Antigravity CLI, `curl -fsSL https://antigravity.google/cli/install.sh \| bash`, binary at `~/.local/bin/agy`) |
 | Go builds | `sync-forks` / manual | `no-mistakes`, `treehouse`, `runner-up` into `~/go/bin` |
 | npm links | `sync-forks` / manual | `chrome-devtools-axi`, `gh-axi`, `gnhf`, `lavish-axi`, `quota-axi`, `tasks-axi`, `x-axi` via `sync-forks` (x-axi pulled from its own origin) |
+| uv tools | `sync-forks` / manual | `diskguard` and `ismet` from their clones, and `google-colab-cli` (`colab`) from PyPI, upgraded by hand |
 | Skills installer | `npx skills` | third-party skills: `deploy-to-vercel`, `find-skills`, `vercel-*`, `web-design-guidelines`, `writing-guidelines` |
 | Symlink farm | `ic-link` | all skill, instruction-chain, and personal-layer links |
 
@@ -464,8 +468,11 @@ And the AI coding tools themselves:
 ```bash
 curl -fsSL https://claude.ai/install.sh | bash   # Claude Code -> ~/.local/bin/claude
 curl -fsSL https://x.ai/cli/install.sh | bash    # Grok Build (xAI) -> ~/.local/bin/grok
+curl -fsSL https://antigravity.google/cli/install.sh | bash   # Antigravity CLI (Google) -> ~/.local/bin/agy
 brew install gemini-cli                          # Gemini CLI (Google); owns ~/.gemini, which ic-link links into
 ```
+
+The first `agy` run signs in through the browser; use the Google account that holds the AI Ultra plan.
 
 **Step 1: authenticate GitHub and create the commit-signing key.**
 
@@ -569,6 +576,9 @@ x-axi login --client-id YOUR_CLIENT_ID
 ```
 
 Gemini needs `AGENTS.md` added to `context.fileName` in `~/.gemini/settings.json` by hand, once; `ic-link` deliberately never writes that file (cross-tool layer above), and `ic-doctor` FAILs until the entry is there.
+
+The `google-ultra` skill needs `colab` for its Colab half (the PyPI uv tool under Binaries above), and the Google logins in section 4 of `files/skills/google-ultra/SKILL.md` for both Colab and Gemini Notebook.
+Run those logins once in your own terminal, never through an agent.
 
 wheelhouse is configured on GitHub, not locally: commit your fleet of repos to your fork, enable Actions on it, and add the secrets its README lists.
 That fleet-config commit makes the wheelhouse fork diverged, so `sync-forks` reports it and leaves it untouched rather than ever merging over it.
